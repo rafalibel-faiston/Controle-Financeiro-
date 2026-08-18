@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Simuladores — Cofre{% endblock %}
+{% block conteudo %}
+
+<div class="topo">
+  <div>
+    <h1 class="titulo-pagina">Simuladores</h1>
+    <p class="subtitulo">
+      Cada simulação vira um link — mude os números, aperte calcular e salve a URL pra voltar depois.
+      O rendimento já entra com desconto de imposto de renda; projeção sem IR é propaganda, não conta.
+    </p>
+  </div>
+  <span class="etiqueta et-ouro">
+    {{ icone('info') }} {{ taxa_anual_pct | dec(2) }}% a.a. = {{ taxa_mensal_pct | dec(3) }}% a.m.
+  </span>
+</div>
+
+<!-- ============ 1. quanto rende ============ -->
+<div class="cartao secao anima">
+  <div class="cartao-titulo">1 · Quanto meu dinheiro vira</div>
+  <form method="get" action="/simuladores" class="form-grade">
+    <div class="campo"><label>Guardo por mês (R$)</label><input name="r_aporte" type="number" step="0.01" value="{{ p.r_aporte | num }}"></div>
+    <div class="campo"><label>Durante (meses)</label><input name="r_meses" type="number" min="1" value="{{ p.r_meses }}"></div>
+    <div class="campo"><label>Já tenho (R$)</label><input name="r_inicial" type="number" step="0.01" value="{{ p.r_inicial | num }}"></div>
+    <div class="campo"><label>Rendimento (% a.a.)</label><input name="r_taxa" type="number" step="0.01" value="{{ p.r_taxa | num }}"></div>
+    <button class="btn btn-primario" type="submit">Calcular</button>
+  </form>
+
+  <div class="grade g4" style="gap:13px; margin-top:18px">
+    <div>
+      <div class="kpi-rotulo">Você deposita</div>
+      <div class="plano-valor">{{ rendimento.investido | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-rotulo">Juros geram</div>
+      <div class="plano-valor pos">{{ rendimento.rendimento_bruto | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-rotulo">IR ({{ (rendimento.aliquota_ir * 100) | dec(1) }}%)</div>
+      <div class="plano-valor neg">−{{ rendimento.imposto | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-rotulo">Sobra no fim</div>
+      <div class="plano-valor" style="color:var(--ouro)">{{ rendimento.montante_liquido | brl }}</div>
+    </div>
+  </div>
+
+  <div style="margin-top:18px">{{ gr_rendimento | safe }}</div>
+  <div class="legenda">
+    <span class="legenda-item"><span class="legenda-marca" style="background:var(--series-1)"></span>Seu dinheiro</span>
+    <span class="legenda-item"><span class="legenda-marca" style="background:var(--series-3)"></span>Total com rendimento</span>
+  </div>
+</div>
+
+<!-- ============ 2. quanto guardar por mês ============ -->
+<div class="grade g2 secao">
+  <div class="cartao anima">
+    <div class="cartao-titulo">2 · Quanto guardar por mês</div>
+    <form method="get" action="/simuladores" class="form-grade">
+      <input type="hidden" name="r_taxa" value="{{ p.r_taxa | num }}">
+      <div class="campo"><label>Quero juntar (R$)</label><input name="m_alvo" type="number" step="0.01" value="{{ p.m_alvo | num }}"></div>
+      <div class="campo"><label>Em (meses)</label><input name="m_meses" type="number" min="1" value="{{ p.m_meses }}"></div>
+      <div class="campo"><label>Já tenho (R$)</label><input name="m_inicial" type="number" step="0.01" value="{{ p.m_inicial | num }}"></div>
+      <button class="btn btn-primario" type="submit">Calcular</button>
+    </form>
+
+    <div style="margin-top:18px">
+      <div class="kpi-rotulo">Guardando em conta que rende</div>
+      <div class="hero-valor" style="font-size:34px; margin:4px 0 10px">{{ meta.aporte_mensal | brl }}<span style="font-size:15px; font-family:var(--corpo); color:var(--tinta-3)">/mês</span></div>
+      <p class="discreto" style="margin:0">
+        Guardando embaixo do colchão seriam {{ meta.aporte_sem_rendimento | brl }}/mês.
+        O rendimento poupa <strong style="color:var(--bom)">{{ meta.economia_do_rendimento | brl }}</strong> do seu bolso todo mês.
+      </p>
+    </div>
+  </div>
+
+  <!-- ============ 3. quanto tempo ============ -->
+  <div class="cartao anima">
+    <div class="cartao-titulo">3 · Quanto tempo até lá</div>
+    <form method="get" action="/simuladores" class="form-grade">
+      <input type="hidden" name="r_taxa" value="{{ p.r_taxa | num }}">
+      <div class="campo"><label>Quero juntar (R$)</label><input name="t_alvo" type="number" step="0.01" value="{{ p.t_alvo | num }}"></div>
+      <div class="campo"><label>Consigo guardar (R$/mês)</label><input name="t_aporte" type="number" step="0.01" value="{{ p.t_aporte | num }}"></div>
+      <div class="campo"><label>Já tenho (R$)</label><input name="t_inicial" type="number" step="0.01" value="{{ p.t_inicial | num }}"></div>
+      <button class="btn btn-primario" type="submit">Calcular</button>
+    </form>
+
+    <div style="margin-top:18px">
+      {% if tempo.inalcancavel %}
+        <p class="neg">Com esse aporte a meta não é alcançada num prazo razoável. Aumente o valor mensal ou reduza o alvo.</p>
+      {% else %}
+        <div class="kpi-rotulo">Você chega lá em</div>
+        <div class="hero-valor" style="font-size:34px; margin:4px 0 10px">{{ tempo.meses }}<span style="font-size:15px; font-family:var(--corpo); color:var(--tinta-3)"> meses ({{ tempo.anos | dec(1) }} anos)</span></div>
+        <p class="discreto" style="margin:0">Chegando com {{ tempo.saldo_final | brl }} na conta.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- ============ 4. dívida x investimento ============ -->
+<div class="cartao secao anima">
+  <div class="cartao-titulo">4 · Abater dívida ou investir?</div>
+  <p class="discreto" style="margin:-6px 0 14px">
+    Abater dívida é um investimento que rende exatamente a taxa da dívida, livre de imposto e de risco.
+    {% if divida_mais_cara %}
+      Sua dívida mais cara hoje é <strong style="color:var(--tinta)">{{ divida_mais_cara.nome }}</strong>
+      a {{ divida_mais_cara.taxa_mensal | taxa }} a.m.
+    {% endif %}
+  </p>
+
+  <form method="get" action="/simuladores" class="form-grade">
+    <input type="hidden" name="r_taxa" value="{{ p.r_taxa | num }}">
+    <div class="campo"><label>Tenho sobrando (R$)</label><input name="d_valor" type="number" step="0.01" value="{{ p.d_valor | num }}"></div>
+    <div class="campo"><label>Taxa da dívida (% a.m.)</label><input name="d_taxa" type="number" step="0.01" value="{{ p.d_taxa | num }}"></div>
+    <div class="campo"><label>Horizonte (meses)</label><input name="d_meses" type="number" min="1" value="{{ p.d_meses }}"></div>
+    <button class="btn btn-primario" type="submit">Comparar</button>
+  </form>
+
+  <div class="grade g2" style="gap:14px; margin-top:18px">
+    <div class="kpi" style="{{ 'border-color: var(--bom);' if comparacao_divida.vencedor == 'divida' }}">
+      <span class="kpi-rotulo">Abatendo a dívida</span>
+      <span class="kpi-valor {{ 'pos' if comparacao_divida.vencedor == 'divida' }}">{{ comparacao_divida.juros_evitados | brl }}</span>
+      <span class="kpi-nota">em juros que você deixa de pagar</span>
+    </div>
+    <div class="kpi" style="{{ 'border-color: var(--bom);' if comparacao_divida.vencedor == 'investimento' }}">
+      <span class="kpi-rotulo">Investindo</span>
+      <span class="kpi-valor {{ 'pos' if comparacao_divida.vencedor == 'investimento' }}">{{ comparacao_divida.rendimento_liquido | brl }}</span>
+      <span class="kpi-nota">rendimento líquido, já sem o IR</span>
+    </div>
+  </div>
+
+  <div class="insight {{ 'ok' if comparacao_divida.vencedor == 'divida' else 'info' }}" style="margin-top:14px">
+    <span class="insight-icone">{{ icone('check' if comparacao_divida.vencedor == 'divida' else 'info') }}</span>
+    <div class="insight-corpo">
+      <div class="insight-titulo">
+        {% if comparacao_divida.vencedor == 'divida' %}
+          Abater a dívida ganha por {{ comparacao_divida.vantagem_abater | brl }}
+        {% else %}
+          Investir ganha por {{ (-comparacao_divida.vantagem_abater) | brl }}
+        {% endif %}
+      </div>
+      <div class="insight-texto">
+        A dívida a {{ p.d_taxa | dec(2) }}% a.m. equivale a {{ (comparacao_divida.taxa_divida_anual * 100) | dec(1) }}% ao ano.
+        {% if comparacao_divida.vencedor == 'divida' %}
+          Nenhuma aplicação de baixo risco chega perto disso — cada real que abate essa dívida
+          trabalha mais que o mesmo real aplicado.
+        {% else %}
+          Essa dívida é mais barata que o rendimento, então faz sentido manter o pagamento no
+          mínimo e aplicar a diferença. É a exceção, não a regra.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 5. carro ============ -->
+<div class="cartao anima">
+  <div class="cartao-titulo">5 · Carro: à vista, financiado ou consórcio</div>
+  <form method="get" action="/simuladores" class="form-grade">
+    <input type="hidden" name="r_taxa" value="{{ p.r_taxa | num }}">
+    <div class="campo"><label>Valor do carro (R$)</label><input name="c_valor" type="number" step="0.01" value="{{ p.c_valor | num }}"></div>
+    <div class="campo"><label>Entrada (R$)</label><input name="c_entrada" type="number" step="0.01" value="{{ p.c_entrada | num }}"></div>
+    <div class="campo"><label>Parcelas</label><input name="c_parcelas" type="number" min="1" max="72" value="{{ p.c_parcelas }}"></div>
+    <div class="campo"><label>Juros do financiamento (% a.m.)</label><input name="c_taxa" type="number" step="0.01" value="{{ p.c_taxa | num }}"></div>
+    <div class="campo"><label>Custo de posse (R$/mês)</label><input name="c_posse" type="number" step="0.01" value="{{ p.c_posse | num }}"></div>
+    <button class="btn btn-primario" type="submit">Comparar</button>
+  </form>
+
+  <div class="tabela-wrap" style="margin-top:18px">
+    <table>
+      <thead>
+        <tr><th>Caminho</th><th class="num">Parcela</th><th class="num">Total pago</th><th class="num">Custo extra</th><th class="num">Com o custo de posse</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <div class="celula-principal">Financiado</div>
+            <div class="celula-sub">{{ carro.financiado.parcelas }}x a {{ p.c_taxa | dec(2) }}% a.m.</div>
+          </td>
+          <td class="num forte">{{ carro.financiado.parcela | brl }}</td>
+          <td class="num">{{ carro.financiado.total | brl }}</td>
+          <td class="num neg">+{{ carro.financiado.juros | brl }} de juros</td>
+          <td class="num discreto">{{ carro.financiado.custo_mensal_real | brl }}/mês</td>
+        </tr>
+        <tr>
+          <td>
+            <div class="celula-principal">Consórcio</div>
+            <div class="celula-sub">sem juros, com taxa de administração</div>
+          </td>
+          <td class="num forte">{{ carro.consorcio.parcela | brl }}</td>
+          <td class="num">{{ carro.consorcio.total | brl }}</td>
+          <td class="num neg">+{{ carro.consorcio.taxa_admin | brl }} de taxa</td>
+          <td class="num discreto">{{ carro.consorcio.custo_mensal_real | brl }}/mês</td>
+        </tr>
+        <tr style="background: var(--ouro-suave)">
+          <td>
+            <div class="celula-principal">À vista {{ icone('check') }}</div>
+            <div class="celula-sub">juntando por {{ carro.a_vista.meses }} meses antes</div>
+          </td>
+          <td class="num forte">{{ carro.a_vista.aporte_mensal | brl }}</td>
+          <td class="num">{{ carro.a_vista.valor_com_desconto | brl }}</td>
+          <td class="num pos">−{{ carro.a_vista.desconto | brl }} de desconto</td>
+          <td class="num discreto">só depois da compra</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="insight ok" style="margin-top:16px">
+    <span class="insight-icone">{{ icone('check') }}</span>
+    <div class="insight-corpo">
+      <div class="insight-titulo">Esperar e pagar à vista economiza {{ carro.a_vista.economia_vs_financiado | brl }}</div>
+      <div class="insight-texto">
+        É a diferença entre o total financiado e o preço à vista com desconto de seminovo.
+        Some ainda o <strong>custo de posse</strong>, que quase ninguém calcula:
+        {{ carro.custo_posse_mensal | brl }}/mês entre IPVA, seguro, manutenção e combustível —
+        {{ carro.custo_posse_no_periodo | brl }} no período. O carro não custa a parcela,
+        custa a parcela mais isso.
+        <br><br>
+        Se o carro for ferramenta de trabalho, a conta muda e pode antecipar a compra.
+        Se for conforto ou status, a matemática é essa mesmo.
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

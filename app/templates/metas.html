@@ -1,18 +1,52 @@
 {% extends "base.html" %}
 {% from "_icones.html" import icone %}
 {% block titulo %}Metas — Cofre{% endblock %}
+
+{% set rotulo_status = {
+  'no_prazo':  ('et-ok',      'check',   'no ritmo'),
+  'atrasada':  ('et-aviso',   'alerta',  'abaixo do ritmo'),
+  'vencida':   ('et-critico', 'chama',   'prazo vencido'),
+  'atingida':  ('et-ok',      'check',   'alcançada'),
+  'sem_ritmo': ('et-neutro',  'info',    'sem aportes ainda'),
+  'sem_prazo': ('et-neutro',  'relogio', 'sem prazo definido'),
+} %}
+
 {% block conteudo %}
 
 <div class="topo">
   <div>
     <h1 class="titulo-pagina">Metas</h1>
     <p class="subtitulo">
-      Vincule cada meta a uma reserva e o progresso se atualiza sozinho conforme você aporta.
+      Cada meta calcula sozinha quanto você precisa guardar por mês pra chegar no prazo,
+      e compara com o ritmo real dos seus aportes.
     </p>
   </div>
 </div>
 
-<details class="bloco secao anima" {{ 'open' if not metas }}>
+{% if total_mensal > 0 %}
+<div class="grade g3 secao">
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Total a guardar por mês</span>
+    <span class="kpi-valor">{{ total_mensal | brl }}</span>
+    <span class="kpi-nota">somando todas as metas em aberto</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Peso na sua renda</span>
+    <span class="kpi-valor {{ 'neg' if peso_na_renda > 40 else ('aviso-cor' if peso_na_renda > 25 else 'pos') }}">{{ peso_na_renda | round | int }}%</span>
+    <span class="kpi-nota">
+      {% if peso_na_renda > 40 %}pesado demais — reveja prazos
+      {% elif peso_na_renda > 25 %}apertado, mas possível
+      {% else %}folgado{% endif %}
+    </span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Metas em aberto</span>
+    <span class="kpi-valor">{{ linhas | rejectattr('meta.concluida') | list | length }}</span>
+  </div>
+</div>
+{% endif %}
+
+<details class="bloco secao anima" {{ 'open' if not linhas }}>
   <summary>{{ icone('mais') }} Nova meta {{ icone('seta-baixo', 'chevron') }}</summary>
   <div class="conteudo">
     <form method="post" action="/metas">
@@ -31,69 +65,138 @@
             {% for r in reservas %}<option value="{{ r.id }}">{{ r.nome }}</option>{% endfor %}
           </select>
         </div>
-        <button class="btn btn-primario" type="submit">Adicionar</button>
+        <div class="campo">
+          <label>Estratégia de aporte</label>
+          <select name="estrategia_aporte">
+            {% for e in estrategias %}<option value="{{ e.chave }}">{{ e.nome }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="btn btn-primario" type="submit">Criar e ver plano</button>
       </div>
     </form>
+    <p class="discreto" style="margin:13px 0 0">
+      Com prazo, o sistema calcula o valor mensal. Sem prazo, ele estima a data de chegada
+      a partir do seu ritmo real de aportes. Vincular a uma reserva é o que faz o progresso andar sozinho.
+    </p>
   </div>
 </details>
 
-{% if metas %}
-<div class="grade g2">
-  {% for m in metas %}
-  {% set progresso = (m.reserva_vinculada.saldo / m.valor_alvo * 100) if (m.reserva_vinculada and m.valor_alvo > 0) else 0 %}
-  {% set pct = [ progresso | round | int, 100 ] | min %}
+{% if linhas %}
+<div class="pilha secao">
+  {% for l in linhas %}
+  {% set a = l.analise %}
+  {% set st = rotulo_status.get(a.status, ('et-neutro', 'info', a.status)) %}
   <div class="cartao anima">
-    <div class="reserva-card">
-      <div class="reserva-topo">
-        <div>
-          <div class="reserva-nome">
-            {{ m.nome }}
-            {% if m.concluida %}<span class="etiqueta et-ok" style="margin-left:6px">{{ icone('check') }} concluída</span>{% endif %}
-          </div>
-          <div class="reserva-meta">
-            {{ m.tipo.replace('_', ' ') }}
-            {% if m.data_alvo %} · prazo {{ m.data_alvo.strftime('%m/%Y') }}{% endif %}
-          </div>
-        </div>
-        <div style="text-align:right">
-          <div class="reserva-saldo">{{ m.valor_alvo | brl }}</div>
-          <div class="reserva-meta">{{ pct }}% alcançado</div>
+    <div class="entre" style="align-items:flex-start; margin-bottom:14px">
+      <div>
+        <a href="/metas/{{ l.meta.id }}" class="reserva-nome" style="font-size:17px">{{ l.meta.nome }}</a>
+        <div class="reserva-meta">
+          {{ l.meta.tipo.replace('_', ' ') }}
+          {% if l.meta.data_alvo %} · prazo {{ l.meta.data_alvo.strftime('%m/%Y') }}{% endif %}
+          {% if a.meses_restantes %} · {{ a.meses_restantes }} meses restantes{% endif %}
         </div>
       </div>
+      <span class="etiqueta {{ st[0] }}">{{ icone(st[1]) }} {{ st[2] }}</span>
+    </div>
 
-      <div class="trilho"><div class="trilho-fill fill-ouro" style="width: {{ pct }}%"></div></div>
+    <div class="entre" style="margin-bottom:7px">
+      <span class="discreto">{{ a.saldo | brl }} de {{ l.meta.valor_alvo | brl }}</span>
+      <span class="mono discreto">{{ a.pct | dec(1) }}%</span>
+    </div>
+    <div class="trilho"><div class="trilho-fill fill-ouro" style="width: {{ a.pct }}%"></div></div>
 
-      <div class="entre">
-        <span class="discreto">
-          {% if m.reserva_vinculada %}
-            {{ m.reserva_vinculada.saldo | brl }} em {{ m.reserva_vinculada.nome }}
-            {%- if m.valor_alvo > m.reserva_vinculada.saldo %} · faltam {{ (m.valor_alvo - m.reserva_vinculada.saldo) | brl }}{% endif %}
-          {% else %}
-            Sem reserva vinculada — o progresso não é calculado.
-          {% endif %}
-        </span>
-        <div class="fileira" style="gap:5px">
-          {% if not m.concluida %}
-          <form method="post" action="/metas/{{ m.id }}/concluir">
-            <button class="btn btn-fantasma btn-sm" type="submit">Concluir</button>
-          </form>
-          {% endif %}
-          <form method="post" action="/metas/{{ m.id }}/excluir" data-confirmar="Excluir a meta {{ m.nome }}?">
-            <button class="btn-icone" type="submit" title="Excluir" style="width:28px;height:28px">{{ icone('lixo') }}</button>
-          </form>
+    {% if not a.atingida %}
+    <div class="grade g3" style="gap:13px; margin-top:16px">
+      <div>
+        <div class="kpi-rotulo">Guardar por mês</div>
+        <div class="plano-valor">
+          {% if a.tem_prazo %}{{ a.aporte_necessario | brl }}{% else %}—{% endif %}
         </div>
+        {% if a.tem_prazo and a.aporte_com_rendimento %}
+          <div class="kpi-nota">{{ a.aporte_com_rendimento | brl }} se render a 100% do CDI</div>
+        {% endif %}
       </div>
+      <div>
+        <div class="kpi-rotulo">Seu ritmo atual</div>
+        <div class="plano-valor {{ 'pos' if a.status == 'no_prazo' else ('neg' if a.status in ('atrasada','vencida') else '') }}">{{ a.aporte_medio | brl }}</div>
+        <div class="kpi-nota">média dos últimos 3 meses</div>
+      </div>
+      <div>
+        <div class="kpi-rotulo">Falta</div>
+        <div class="plano-valor">{{ a.falta | brl }}</div>
+        {% if a.meses_projetados %}
+          <div class="kpi-nota">nesse ritmo, chega em {{ a.meses_projetados }} meses</div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if a.status == 'atrasada' %}
+      <p class="discreto" style="margin:14px 0 0; color:var(--atencao)">
+        {{ icone('alerta') }} Faltam {{ a.deficit_mensal | brl }} por mês pra fechar no prazo.
+        Ou você sobe o aporte, ou empurra o prazo — as duas coisas não podem ficar como estão.
+      </p>
+    {% elif a.status == 'vencida' %}
+      <p class="discreto" style="margin:14px 0 0; color:var(--critico)">
+        {{ icone('chama') }} O prazo já passou e faltam {{ a.falta | brl }}. Vale redefinir a data pra um alvo real.
+      </p>
+    {% elif a.status == 'sem_ritmo' and a.tem_prazo %}
+      <p class="discreto" style="margin:14px 0 0">
+        Nenhum aporte registrado ainda. Comece com {{ a.aporte_necessario | brl }} este mês.
+      </p>
+    {% endif %}
+
+    {% if l.cronograma and l.cronograma.estrategia and l.cronograma.estrategia.chave != 'constante' %}
+      <p class="discreto" style="margin:12px 0 0">
+        Plano <strong style="color:var(--tinta)">{{ l.cronograma.estrategia.nome }}</strong>:
+        começa em {{ l.cronograma.primeiro | brl }} e termina em {{ l.cronograma.ultimo | brl }}.
+      </p>
+    {% endif %}
+    {% endif %}
+
+    <div class="fileira" style="margin-top:16px">
+      <a class="btn btn-fantasma btn-sm" href="/metas/{{ l.meta.id }}">{{ icone('alvo') }} Ver plano de aportes</a>
+      {% if not l.meta.concluida %}
+      <form method="post" action="/metas/{{ l.meta.id }}/concluir">
+        <button class="btn btn-fantasma btn-sm" type="submit">Concluir</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/metas/{{ l.meta.id }}/excluir" data-confirmar="Excluir a meta {{ l.meta.nome }}?">
+        <button class="btn-icone" type="submit" title="Excluir" style="width:28px;height:28px">{{ icone('lixo') }}</button>
+      </form>
     </div>
   </div>
   {% endfor %}
 </div>
-{% else %}
+{% endif %}
+
+<!-- ---------- sugestões ---------- -->
+<div class="secao">
+  <div class="cartao-titulo" style="padding:0 2px">De onde tirar esse dinheiro</div>
+  <div class="grade g2">
+    {% for s in sugestoes %}
+    <div class="cartao anima">
+      <div class="entre" style="align-items:flex-start; margin-bottom:8px">
+        <div class="insight-titulo" style="margin:0">{{ s.titulo }}</div>
+        {% if s.valor > 0 %}
+          <span class="etiqueta et-ouro" style="white-space:nowrap">+{{ s.valor | brl }}/mês</span>
+        {% endif %}
+      </div>
+      <div class="insight-texto">{{ s.texto }}</div>
+      {% if s.esforco != '—' %}
+        <div class="discreto" style="margin-top:9px; font-size:12px">esforço: {{ s.esforco }}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if not linhas %}
 <div class="cartao anima">
   <div class="vazio">
     <div class="vazio-icone">{{ icone('alvo') }}</div>
     <div class="vazio-titulo">Nenhuma meta cadastrada</div>
     <p class="vazio-texto">
-      Boas primeiras metas: antifogo de R$ 1.000, reserva de emergência de 3 a 6 meses
+      Na ordem do método: antifogo de R$ 1.000, reserva de emergência de 3 a 6 meses
       de custo fixo e, por último, a entrada do carro.
     </p>
   </div>

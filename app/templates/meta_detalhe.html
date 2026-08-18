@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}{{ meta.nome }} — Cofre{% endblock %}
+{% block conteudo %}
+
+<div class="topo">
+  <div>
+    <a class="link-mais" href="/metas" style="margin-bottom:8px; display:inline-flex">← todas as metas</a>
+    <h1 class="titulo-pagina">{{ meta.nome }}</h1>
+    <p class="subtitulo">
+      {{ meta.valor_alvo | brl }}
+      {% if meta.data_alvo %} até {{ meta.data_alvo.strftime('%m/%Y') }}{% endif %}
+      {% if meta.reserva_vinculada %} · acompanhando a reserva “{{ meta.reserva_vinculada.nome }}”{% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="grade g4 secao">
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Já guardado</span>
+    <span class="kpi-valor pos">{{ analise.saldo | brl }}</span>
+    <span class="kpi-nota">{{ analise.pct | dec(1) }}% do alvo</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Falta</span>
+    <span class="kpi-valor">{{ analise.falta | brl }}</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Prazo</span>
+    <span class="kpi-valor">{{ meses }}<span style="font-size:15px; font-family:var(--corpo); color:var(--tinta-3)"> meses</span></span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Média por mês</span>
+    <span class="kpi-valor">{{ cronograma.media | brl }}</span>
+    {% if receitas > 0 %}
+      <span class="kpi-nota">{{ (cronograma.media / receitas * 100) | round | int }}% da sua renda</span>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ---------- escolha da estratégia ---------- -->
+<div class="cartao secao anima">
+  <div class="cartao-titulo">Como distribuir os aportes</div>
+  <p class="discreto" style="margin:-6px 0 15px">
+    Todas as opções somam exatamente {{ analise.falta | brl }} em {{ meses }} meses.
+    O que muda é onde o esforço fica pesado.
+  </p>
+
+  <form method="get" action="/metas/{{ meta.id }}" class="form-grade" style="margin-bottom:16px">
+    <div class="campo">
+      <label>Estratégia</label>
+      <select name="estrategia" onchange="this.form.submit()">
+        {% for e in estrategias %}
+          <option value="{{ e.chave }}" {{ 'selected' if e.chave == escolhida }}>{{ e.nome }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="campo">
+      <label>Inclinação da escada</label>
+      <select name="intensidade" onchange="this.form.submit()">
+        <option value="0.25" {{ 'selected' if intensidade == 0.25 }}>suave</option>
+        <option value="0.5"  {{ 'selected' if intensidade == 0.5 }}>média</option>
+        <option value="0.75" {{ 'selected' if intensidade == 0.75 }}>forte</option>
+        <option value="1.0"  {{ 'selected' if intensidade == 1.0 }}>máxima</option>
+      </select>
+    </div>
+  </form>
+
+  {% if cronograma.estrategia %}
+  <div class="insight info" style="margin-bottom:16px">
+    <span class="insight-icone">{{ icone('info') }}</span>
+    <div class="insight-corpo">
+      <div class="insight-titulo">{{ cronograma.estrategia.nome }} — {{ cronograma.estrategia.resumo }}</div>
+      <div class="insight-texto">
+        {{ cronograma.estrategia.indicada_para }}
+        {# Menos de R$ 1 de diferença é só o centavo do arredondamento, não uma escada. #}
+        {% if (cronograma.ultimo - cronograma.primeiro) | abs >= 1 %}
+          <br><strong>Começa em {{ cronograma.primeiro | brl }} e termina em {{ cronograma.ultimo | brl }}.</strong>
+        {% else %}
+          <br><strong>{{ cronograma.media | brl }} todo mês.</strong>
+        {% endif %}
+        {% if cronograma.pct_renda %}
+          Isso é {{ cronograma.pct_renda | dec(1) }}% da sua renda deste mês.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {{ grafico_cronograma | safe }}
+
+  <form method="post" action="/metas/{{ meta.id }}/estrategia" style="margin-top:16px">
+    <input type="hidden" name="estrategia_aporte" value="{{ escolhida }}">
+    <input type="hidden" name="intensidade" value="{{ intensidade }}">
+    <button class="btn btn-primario" type="submit">{{ icone('check') }} Salvar como plano desta meta</button>
+  </form>
+</div>
+
+<!-- ---------- cronograma detalhado ---------- -->
+<div class="cartao secao anima">
+  <div class="cartao-titulo">Cronograma mês a mês</div>
+  <div class="tabela-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>Mês</th><th class="num">Guardar</th><th class="num">Acumulado</th><th class="num">% da meta</th></tr>
+      </thead>
+      <tbody>
+        {% for p in cronograma.parcelas %}
+        <tr>
+          <td class="discreto mono">{{ p.indice }}</td>
+          <td class="celula-principal" style="text-transform:capitalize">{{ p.rotulo }}</td>
+          <td class="num forte">{{ p.valor | brl }}</td>
+          <td class="num discreto">{{ p.acumulado | brl }}</td>
+          <td class="num discreto">{{ p.pct_meta | dec(1) }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2" class="forte">Total</td>
+          <td class="num forte">{{ cronograma.total | brl }}</td>
+          <td colspan="2"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<!-- ---------- comparação ---------- -->
+<div class="cartao anima">
+  <div class="cartao-titulo">Comparando as estratégias</div>
+  <div class="tabela-wrap">
+    <table>
+      <thead>
+        <tr><th>Estratégia</th><th class="num">1º mês</th><th class="num">Último mês</th><th class="num">Média</th><th>Indicada para</th></tr>
+      </thead>
+      <tbody>
+        {% for c in comparacao %}
+        <tr class="{{ '' if c.estrategia.chave != escolhida }}"
+            style="{{ 'background: var(--ouro-suave);' if c.estrategia.chave == escolhida }}">
+          <td>
+            <a href="/metas/{{ meta.id }}?estrategia={{ c.estrategia.chave }}&intensidade={{ intensidade }}"
+               class="celula-principal">{{ c.estrategia.nome }}</a>
+            {% if c.estrategia.chave == escolhida %}<span class="etiqueta et-ouro" style="margin-left:6px">atual</span>{% endif %}
+          </td>
+          <td class="num">{{ c.primeiro | brl }}</td>
+          <td class="num">{{ c.ultimo | brl }}</td>
+          <td class="num discreto">{{ c.media | brl }}</td>
+          <td class="discreto" style="font-size:12.5px; max-width:34ch">{{ c.estrategia.indicada_para }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

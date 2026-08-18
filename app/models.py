@@ -121,6 +121,9 @@ class Meta(Base):
     data_alvo: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     reserva_vinculada_id: Mapped[int | None] = mapped_column(ForeignKey("reservas.id"), nullable=True)
     concluida: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Como distribuir os aportes até o prazo (ver app/planos.py).
+    estrategia_aporte: Mapped[str] = mapped_column(String(20), default="constante")
+    intensidade: Mapped[float] = mapped_column(Float, default=0.5)
 
     reserva_vinculada: Mapped["ReservaConta | None"] = relationship()
 

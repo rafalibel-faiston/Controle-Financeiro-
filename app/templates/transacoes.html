@@ -38,8 +38,31 @@
   </div>
 </div>
 
-<details class="bloco secao anima" open>
-  <summary>{{ icone('mais') }} Novo lançamento {{ icone('seta-baixo', 'chevron') }}</summary>
+{% if atalhos %}
+<div class="cartao secao anima">
+  <div class="cartao-titulo">
+    Repetir gasto frequente
+    <span class="discreto" style="font-size:11px; text-transform:none; letter-spacing:0">um clique lança de novo, com a data de hoje</span>
+  </div>
+  <div class="atalhos">
+    {% for a in atalhos %}
+    <form method="post" action="/rapido/atalho" style="display:contents">
+      <input type="hidden" name="destino" value="/transacoes">
+      <input type="hidden" name="descricao" value="{{ a.descricao }}">
+      <input type="hidden" name="categoria" value="{{ a.categoria }}">
+      <input type="hidden" name="valor" value="{{ a.valor }}">
+      <button class="atalho" type="submit">
+        {{ a.descricao }} <strong>{{ a.valor | brl }}</strong>
+        <span class="vezes">{{ a.vezes }}×</span>
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<details class="bloco secao anima">
+  <summary>{{ icone('mais') }} Lançamento detalhado (data, gasto fixo, cartão) {{ icone('seta-baixo', 'chevron') }}</summary>
   <div class="conteudo">
     <form method="post" action="/transacoes">
       <div class="form-grade">
@@ -69,8 +92,9 @@
       </div>
     </form>
     <p class="discreto" style="margin:13px 0 0">
-      "Gasto fixo" é o que você paga todo mês independente de escolha — aluguel, plano, transporte.
-      É a base do cálculo de meses de pista.
+      Pro dia a dia, use a barra lá embaixo — escreva "mercado 45,90" e dê enter.
+      Este formulário é pra quando precisa de data diferente, marcar gasto fixo ou vincular a um cartão.
+      "Gasto fixo" é o que você paga todo mês independente de escolha; é a base do cálculo de meses de pista.
     </p>
   </div>
 </details>

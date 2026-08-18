@@ -10,6 +10,7 @@ from app.automation import rodar_automacoes
 from app.database import get_db
 from app.deps import require_login
 from app.models import CartaoCredito, Transacao, User
+from app.routers.rapido import atalhos_frequentes
 
 router = APIRouter(prefix="/transacoes")
 templates = Jinja2Templates(directory="app/templates")
@@ -73,6 +74,7 @@ def listar(request: Request, mes: str | None = None, db: Session = Depends(get_d
             "categorias_despesa": CATEGORIAS_DESPESA,
             "cartoes": cartoes,
             "gr_categorias": charts.barras_categorias(list(por_categoria.items())),
+            "atalhos": atalhos_frequentes(db),
         },
     )
 

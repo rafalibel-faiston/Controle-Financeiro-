@@ -41,6 +41,7 @@
       <a href="/metas" class="{{ 'ativo' if request.url.path.startswith('/metas') }}">{{ icone('alvo') }} Metas</a>
       <a href="/cartoes" class="{{ 'ativo' if request.url.path.startswith('/cartoes') }}">{{ icone('cartao') }} Cartões</a>
       <a href="/recorrencias" class="{{ 'ativo' if request.url.path.startswith('/recorrencias') }}">{{ icone('repetir') }} Recorrências</a>
+      <a href="/simuladores" class="{{ 'ativo' if request.url.path.startswith('/simuladores') }}">{{ icone('raio') }} Simuladores</a>
     </nav>
 
     <div class="sidebar-rodape">
@@ -60,6 +61,28 @@
     {% block conteudo %}{% endblock %}
   </main>
 </div>
+
+{# Lançamento rápido: fica em todas as telas, porque o gasto acontece em
+   qualquer lugar e o que não é registrado na hora não é registrado nunca. #}
+<form class="rapido" method="post" action="/rapido" autocomplete="off">
+  <input type="hidden" name="destino" value="{{ request.url.path }}">
+  <label class="rapido-campo">
+    <span class="rapido-icone">{{ icone('mais') }}</span>
+    <input type="text" name="texto" id="rapido-texto" required
+           placeholder="mercado 45,90 — escreva e dê enter"
+           aria-label="Lançamento rápido">
+  </label>
+  <button class="btn btn-primario rapido-enviar" type="submit">Lançar</button>
+  <kbd class="rapido-tecla" aria-hidden="true">/</kbd>
+</form>
+
+{% if request.query_params.get('ok_rapido') %}
+  <div class="aviso-flutuante ok" role="status">{{ icone('check') }} Lançamento registrado.</div>
+{% elif request.query_params.get('erro_rapido') %}
+  <div class="aviso-flutuante erro-flut" role="status">
+    {{ icone('alerta') }} Não achei um valor no texto. Tente algo como "mercado 45,90".
+  </div>
+{% endif %}
 
 <script src="/static/js/app.js"></script>
 </body>

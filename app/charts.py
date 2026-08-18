@@ -269,6 +269,138 @@ def barras_receita_despesa(snapshots: list, altura: int = 230) -> str:
 </svg>"""
 
 
+def area_projecao_aportes(evolucao: list[dict], altura: int = 220) -> str:
+    """Projeção de acúmulo: quanto é dinheiro seu e quanto é juro.
+
+    Duas séries empilhadas — o investido embaixo, o rendimento por cima —
+    porque a pergunta que o gráfico responde é "quanto disso o juro fez".
+    """
+    if len(evolucao) < 2:
+        return _vazio("Informe um aporte e um prazo pra ver a projeção.", 140)
+
+    largura, alt = 760, altura
+    pad_e, pad_d, pad_t, pad_b = 66, 16, 18, 30
+    plot_l = largura - pad_e - pad_d
+    plot_a = alt - pad_t - pad_b
+
+    saldos = [p["saldo"] for p in evolucao]
+    lo, hi, passo = _escala_agradavel(0, max(saldos))
+
+    def x(i: int) -> float:
+        return pad_e + (plot_l * i / (len(evolucao) - 1))
+
+    def y(v: float) -> float:
+        return pad_t + plot_a - ((v - lo) / (hi - lo) * plot_a)
+
+    base = y(lo)
+    p_saldo = [(x(i), y(p["saldo"])) for i, p in enumerate(evolucao)]
+    p_investido = [(x(i), y(p["investido"])) for i, p in enumerate(evolucao)]
+
+    def _traco(pontos):
+        return " ".join(f"{'M' if i == 0 else 'L'}{px:.1f},{py:.1f}" for i, (px, py) in enumerate(pontos))
+
+    area_saldo = f"{_traco(p_saldo)} L{p_saldo[-1][0]:.1f},{base:.1f} L{p_saldo[0][0]:.1f},{base:.1f} Z"
+    area_investido = f"{_traco(p_investido)} L{p_investido[-1][0]:.1f},{base:.1f} L{p_investido[0][0]:.1f},{base:.1f} Z"
+
+    grade = []
+    v = lo
+    while v <= hi + 1e-6:
+        gy = y(v)
+        grade.append(
+            f'<line class="grid" x1="{pad_e}" y1="{gy:.1f}" x2="{largura - pad_d}" y2="{gy:.1f}"/>'
+            f'<text class="axis" x="{pad_e - 10}" y="{gy + 4:.1f}" text-anchor="end">{_fmt_curto(v)}</text>'
+        )
+        v += passo
+
+    marcas, rotulos = [], []
+    passo_rotulo = max(1, len(evolucao) // 8)
+    for i, (p, (px, py)) in enumerate(zip(evolucao, p_saldo)):
+        rendimento = p["saldo"] - p["investido"]
+        tip = (f"mês {p['mes']} · total {_fmt_brl(p['saldo'])} · "
+               f"seu {_fmt_brl(p['investido'])} · juro {_fmt_brl(rendimento)}")
+        marcas.append(f'<circle class="dot dot-quiet" cx="{px:.1f}" cy="{py:.1f}" r="8" data-tip="{escape(tip)}"/>')
+        if i % passo_rotulo == 0 or i == len(evolucao) - 1:
+            rotulos.append(f'<text class="axis" x="{px:.1f}" y="{alt - 10}" text-anchor="middle">{p["mes"]}</text>')
+
+    return f"""<svg class="chart" viewBox="0 0 {largura} {alt}" role="img"
+     aria-label="Projeção do valor acumulado, separando aportes de rendimento">
+  <defs>
+    <linearGradient id="fill-total" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="var(--series-3)" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="var(--series-3)" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="fill-aporte" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="var(--series-1)" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="var(--series-1)" stop-opacity="0.08"/>
+    </linearGradient>
+  </defs>
+  {"".join(grade)}
+  <path d="{area_saldo}" fill="url(#fill-total)"/>
+  <path d="{area_investido}" fill="url(#fill-aporte)"/>
+  <line class="baseline" x1="{pad_e}" y1="{base:.1f}" x2="{largura - pad_d}" y2="{base:.1f}"/>
+  <path class="line line-terceira" d="{_traco(p_saldo)}"/>
+  <path class="line line-pos" d="{_traco(p_investido)}"/>
+  {"".join(marcas)}
+  {"".join(rotulos)}
+</svg>"""
+
+
+def barras_cronograma(parcelas: list[dict], altura: int = 200) -> str:
+    """Cronograma de aportes: uma barra por mês, mostrando o valor variando."""
+    if not parcelas:
+        return _vazio("Defina um prazo pra gerar o cronograma.", 140)
+
+    largura, alt = 760, altura
+    pad_e, pad_d, pad_t, pad_b = 66, 16, 18, 34
+    plot_l = largura - pad_e - pad_d
+    plot_a = alt - pad_t - pad_b
+
+    valores = [p["valor"] for p in parcelas]
+    lo, hi, passo = _escala_agradavel(0, max(valores))
+
+    def y(v: float) -> float:
+        return pad_t + plot_a - ((v - lo) / (hi - lo) * plot_a)
+
+    grade = []
+    v = lo
+    while v <= hi + 1e-6:
+        gy = y(v)
+        grade.append(
+            f'<line class="grid" x1="{pad_e}" y1="{gy:.1f}" x2="{largura - pad_d}" y2="{gy:.1f}"/>'
+            f'<text class="axis" x="{pad_e - 10}" y="{gy + 4:.1f}" text-anchor="end">{_fmt_curto(v)}</text>'
+        )
+        v += passo
+
+    base = y(lo)
+    largura_col = plot_l / len(parcelas)
+    largura_barra = min(largura_col - 4, 30)
+    barras, rotulos = [], []
+    passo_rotulo = max(1, len(parcelas) // 10)
+
+    for i, p in enumerate(parcelas):
+        centro = pad_e + largura_col * (i + 0.5)
+        altura_barra = max(base - y(p["valor"]), 0)
+        raio = min(4, largura_barra / 2, altura_barra) if altura_barra > 0 else 0
+        tip = f"{p['rotulo']} · {_fmt_brl(p['valor'])} · acumulado {_fmt_brl(p['acumulado'])} ({p['pct_meta']:.0f}%)"
+        barras.append(
+            f'<rect class="bar bar-ouro" x="{centro - largura_barra / 2:.1f}" y="{y(p["valor"]):.1f}"'
+            f' width="{largura_barra:.1f}" height="{altura_barra:.1f}" rx="{raio:.1f}"'
+            f' data-tip="{escape(tip)}"/>'
+        )
+        if i % passo_rotulo == 0 or i == len(parcelas) - 1:
+            rotulos.append(
+                f'<text class="axis" x="{centro:.1f}" y="{alt - 12}" text-anchor="middle">{_rotulo_mes(p["data"])}</text>'
+            )
+
+    return f"""<svg class="chart" viewBox="0 0 {largura} {alt}" role="img"
+     aria-label="Valor do aporte em cada mês do plano">
+  {"".join(grade)}
+  <line class="baseline" x1="{pad_e}" y1="{base:.1f}" x2="{largura - pad_d}" y2="{base:.1f}"/>
+  {"".join(barras)}
+  {"".join(rotulos)}
+</svg>"""
+
+
 def barras_categorias(categorias: list[tuple[str, float]], altura_linha: int = 34) -> str:
     """Gastos por categoria: magnitude numa série só, então uma cor só."""
     if not categorias:

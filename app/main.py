@@ -9,7 +9,10 @@ from app.config import get_settings
 from app.database import Base, SessionLocal, engine
 from app.deps import RedirectToLogin, redirect_to_login_handler
 from app.models import ReservaConta
-from app.routers import auth, cartoes, dashboard, dividas, metas, recorrencias, reservas, transacoes
+from app.routers import (
+    auth, cartoes, dashboard, dividas, metas, rapido, recorrencias,
+    reservas, simuladores, transacoes,
+)
 from app.schema_sync import sync_schema
 from app.security import ensure_admin_user
 
@@ -31,6 +34,8 @@ app.include_router(reservas.router)
 app.include_router(metas.router)
 app.include_router(cartoes.router)
 app.include_router(recorrencias.router)
+app.include_router(simuladores.router)
+app.include_router(rapido.router)
 
 
 def format_brl(valor: float | None) -> str:
@@ -57,21 +62,31 @@ def format_taxa(valor: float | None, casas: int = 2) -> str:
 
 
 def format_num(valor: float | None, casas: int = 2) -> str:
-    """Número com vírgula decimal, sem zeros à toa (pra campos de formulário)."""
+    """Número cru, sem zeros à toa. Ponto decimal — é o que `input[type=number]` aceita."""
     if valor is None:
         return ""
     return f"{valor:.{casas}f}".rstrip("0").rstrip(".") or "0"
+
+
+def format_dec(valor: float | None, casas: int = 1) -> str:
+    """Número pra leitura: vírgula decimal, sem zeros à toa. Nunca use em value= de input."""
+    if valor is None:
+        return "0"
+    texto = f"{valor:.{casas}f}".rstrip("0").rstrip(".") or "0"
+    return texto.replace(".", ",")
 
 
 def to_json(valor) -> str:
     return json.dumps(valor, ensure_ascii=False)
 
 
-for modulo in (auth, dashboard, dividas, transacoes, reservas, metas, cartoes, recorrencias):
+for modulo in (auth, dashboard, dividas, transacoes, reservas, metas, cartoes,
+               recorrencias, simuladores):
     modulo.templates.env.filters["brl"] = format_brl
     modulo.templates.env.filters["pct"] = format_pct
     modulo.templates.env.filters["taxa"] = format_taxa
     modulo.templates.env.filters["num"] = format_num
+    modulo.templates.env.filters["dec"] = format_dec
     modulo.templates.env.filters["tojson"] = to_json
 
 

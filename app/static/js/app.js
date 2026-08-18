@@ -86,6 +86,27 @@
     }
   });
 
+  /* ---------- atalho de teclado pro lançamento rápido ---------- */
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "/" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    var ativo = document.activeElement;
+    var digitando = ativo && (ativo.tagName === "INPUT" || ativo.tagName === "TEXTAREA" ||
+                              ativo.tagName === "SELECT" || ativo.isContentEditable);
+    if (digitando) return;
+    var campo = document.getElementById("rapido-texto");
+    if (!campo) return;
+    ev.preventDefault();
+    campo.focus();
+  });
+
+  /* ---------- limpa o parâmetro de aviso da URL ---------- */
+  if (window.history.replaceState && /[?&](ok_rapido|erro_rapido)=/.test(location.search)) {
+    var url = new URL(location.href);
+    url.searchParams.delete("ok_rapido");
+    url.searchParams.delete("erro_rapido");
+    window.history.replaceState({}, "", url.pathname + (url.search || "") + url.hash);
+  }
+
   /* ---------- categorias dependentes do tipo ---------- */
   var seletorTipo = document.querySelector("[data-tipo-transacao]");
   if (seletorTipo) {

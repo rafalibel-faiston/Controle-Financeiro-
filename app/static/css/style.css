@@ -176,7 +176,7 @@ a { color: inherit; text-decoration: none; }
 .usuario-sair { font-size: 12px; color: var(--tinta-3); }
 .usuario-sair:hover { color: var(--critico); }
 
-.main { flex: 1; min-width: 0; padding: 26px 34px 80px; max-width: 1180px; }
+.main { flex: 1; min-width: 0; padding: 26px 34px 110px; max-width: 1180px; }
 
 /* ---------- cabeçalho de página ---------- */
 .topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
@@ -362,6 +362,7 @@ a { color: inherit; text-decoration: none; }
 .chart .line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chart .line-pos { stroke: var(--series-1); }
 .chart .line-neg { stroke: var(--series-2); }
+.chart .line-terceira { stroke: var(--series-3); }
 
 .chart .dot { fill: var(--series-1); stroke: var(--superficie); stroke-width: 2; cursor: pointer;
   transition: r 120ms ease; }
@@ -372,6 +373,7 @@ a { color: inherit; text-decoration: none; }
 .chart .bar { transition: opacity 120ms ease; cursor: pointer; }
 .chart .bar-1 { fill: var(--series-1); }
 .chart .bar-2 { fill: var(--series-2); }
+.chart .bar-ouro { fill: var(--ouro); }
 .chart:hover .bar { opacity: .55; }
 .chart .bar:hover { opacity: 1; }
 
@@ -607,6 +609,79 @@ details.mini > .conteudo { padding-top: 9px; display: flex; flex-direction: colu
 .erro .ico { width: 15px; height: 15px; }
 
 /* ============================================================
+   Lançamento rápido (barra fixa)
+   ============================================================ */
+.rapido {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 8px 8px 8px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--superficie-2) 92%, transparent);
+  border: 1px solid var(--linha-forte);
+  box-shadow: var(--sombra-alta);
+  backdrop-filter: blur(14px);
+}
+.rapido-campo { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; }
+.rapido-icone { color: var(--ouro); display: grid; place-items: center; flex: none; }
+.rapido input[type="text"] {
+  border: none; background: transparent; padding: 4px 0; font-size: 14.5px; box-shadow: none;
+}
+.rapido input[type="text"]:focus { outline: none; box-shadow: none; background: transparent; }
+.rapido-enviar { flex: none; border-radius: 999px; padding: 8px 18px; }
+.rapido-tecla {
+  flex: none;
+  font-family: var(--corpo); font-size: 11px; font-weight: 600;
+  color: var(--tinta-3);
+  border: 1px solid var(--linha-forte); border-radius: 5px;
+  padding: 1px 6px; margin-right: 4px;
+}
+.rapido:focus-within { border-color: var(--ouro-linha); }
+.rapido:focus-within .rapido-tecla { opacity: 0; }
+
+/* atalhos de gasto frequente */
+.atalhos { display: flex; gap: 7px; flex-wrap: wrap; }
+.atalho {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 13px; border-radius: 999px;
+  background: var(--superficie-2); border: 1px solid var(--linha);
+  color: var(--tinta-2); font-size: 13px; font-family: inherit; font-weight: 500;
+  cursor: pointer; white-space: nowrap;
+  transition: border-color var(--transicao), color var(--transicao), transform var(--transicao);
+}
+.atalho:hover { border-color: var(--ouro-linha); color: var(--tinta); }
+.atalho:active { transform: translateY(1px); }
+.atalho strong { color: var(--tinta); font-weight: 600; font-variant-numeric: tabular-nums; }
+.atalho .vezes { font-size: 10.5px; color: var(--tinta-3); }
+
+/* aviso flutuante */
+.aviso-flutuante {
+  position: fixed; bottom: 82px; left: 50%; transform: translateX(-50%);
+  z-index: 71;
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 15px; border-radius: 999px;
+  font-size: 13.5px; font-weight: 500;
+  border: 1px solid var(--linha-forte);
+  background: var(--superficie-3);
+  box-shadow: var(--sombra-alta);
+  animation: sobe-some 4.5s cubic-bezier(.22,.61,.36,1) forwards;
+}
+.aviso-flutuante.ok { color: var(--bom); border-color: color-mix(in srgb, var(--bom) 35%, transparent); }
+.aviso-flutuante.erro-flut { color: var(--critico); border-color: color-mix(in srgb, var(--critico) 35%, transparent); }
+@keyframes sobe-some {
+  0%   { opacity: 0; transform: translate(-50%, 8px); }
+  10%  { opacity: 1; transform: translate(-50%, 0); }
+  80%  { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -6px); visibility: hidden; }
+}
+
+/* ============================================================
    Utilitários
    ============================================================ */
 .entre { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
@@ -647,7 +722,9 @@ details.mini > .conteudo { padding-top: 9px; display: flex; flex-direction: colu
   .nav a { white-space: nowrap; padding: 7px 12px; }
   .nav a.ativo::before { display: none; }
   .sidebar-rodape { margin-top: 12px; }
-  .main { padding: 20px 18px 60px; }
+  .main { padding: 20px 18px 104px; }
+  .rapido { width: calc(100vw - 20px); bottom: 10px; padding-left: 12px; }
+  .rapido-tecla { display: none; }
   .g2, .g3 { grid-template-columns: 1fr; }
   .titulo-pagina { font-size: 25px; }
 }

@@ -29,6 +29,76 @@ Esta é a parte que importa: o sistema trabalha entre os seus acessos.
   e o aporte na reserva certa de uma vez. Se o alvo da fase já foi atingido, o
   excedente transborda pra dívida em vez de encher demais o colchão.
 
+## Registrar um gasto custa uma frase
+
+Uma barra fixa em todas as telas aceita texto livre e monta o lançamento
+sozinha — sem escolher tipo, sem abrir select de categoria, sem preencher data:
+
+```
+mercado 45,90        → despesa · alimentação · R$ 45,90 · hoje
+R$ 1.200 aluguel     → despesa · moradia · R$ 1.200,00
+uber 23              → despesa · transporte · R$ 23,00
++900 freela          → receita · freela · R$ 900,00
+recebi 900 do freela → receita · freela · R$ 900,00
+```
+
+A tecla `/` põe o cursor no campo de qualquer lugar do app. Gastos que se
+repetem viram botão de um toque na tela de lançamentos, com o último valor
+usado. O formulário completo continua ali para quando você precisar de data
+diferente, gasto fixo ou vínculo com cartão.
+
+## Metas que calculam o quanto
+
+Cada meta responde sozinha "quanto preciso guardar por mês": pega o valor
+alvo, desconta o que já existe na reserva vinculada, divide pelos meses até o
+prazo e compara com o **ritmo real** dos seus aportes dos últimos 3 meses.
+Daí sai o status — no ritmo, abaixo do ritmo, prazo vencido — e o déficit
+mensal exato quando você está atrás. Sem prazo definido, ele inverte a conta e
+estima a data de chegada pelo ritmo atual.
+
+### Plano de aporte com valor diferente por mês
+
+Guardar o mesmo valor todo mês é o mais simples, mas não serve pra todo mundo.
+Cada meta pode seguir uma de cinco estratégias, e todas somam exatamente o que
+falta — o que muda é onde o esforço pesa:
+
+| Estratégia | Como distribui | Pra quem |
+|---|---|---|
+| **Valor fixo** | o mesmo todo mês | renda estável |
+| **Escada crescente** | começa leve e sobe | quem está apertado agora e espera folgar |
+| **Escada decrescente** | começa pesado e alivia | aproveitar o gás inicial |
+| **Desafio dos degraus** | 1, 2, 3… em degraus | quem se motiva com jogo (as 52 semanas em versão mensal) |
+| **Porcentagem da renda** | fatia fixa do que entrar | renda variável |
+
+A inclinação da escada é ajustável, e a tela mostra o cronograma mês a mês com
+valor, acumulado e % da meta, além de uma tabela comparando as cinco lado a lado.
+
+### De onde tirar o dinheiro
+
+Junto das metas, o sistema gera sugestões calculadas nos seus números — não
+conselho genérico. Cada uma vem com quanto libera por mês: separar no dia do
+salário, cortar 10% do variável, atacar a maior categoria controlável,
+arredondar gastos pra cima, travar uma porcentagem em vez de um valor, e onde
+deixar a reserva guardada.
+
+## Simuladores
+
+Cinco simulações, todas com os parâmetros na URL — cada cenário vira um link
+que dá pra salvar:
+
+1. **Quanto meu dinheiro vira** — aportes ao longo do tempo, separando o que é
+   seu do que o juro fez, já **descontando o IR** pela tabela regressiva.
+2. **Quanto guardar por mês** — valor alvo e prazo viram aporte mensal, com e
+   sem rendimento.
+3. **Quanto tempo até lá** — o inverso: aporte e alvo viram prazo.
+4. **Abater dívida ou investir** — abater dívida é um investimento que rende a
+   taxa da dívida, livre de imposto e risco. A conta mostra quem ganha e por quanto.
+5. **Carro: à vista × financiado × consórcio** — inclui o **custo de posse**
+   (IPVA, seguro, manutenção, combustível), que quase ninguém soma.
+
+As taxas convertem de ano pra mês com juro composto, não dividindo por 12 — é o
+erro que faz 440% a.a. virar "36,7% a.m." e subestimar o rotativo pela metade.
+
 ## O que você controla
 
 - **Painel** — patrimônio líquido em destaque com a variação do mês, os 4
