@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Transações — Controle Financeiro{% endblock %}
+{% block content %}
+
+<div class="flex-between section">
+  <h2>Transações</h2>
+  <form method="get" action="/transacoes">
+    <input type="month" name="mes" value="{{ mes_atual }}" onchange="this.form.submit()">
+  </form>
+</div>
+
+<div class="grid grid-4 section">
+  <div class="card"><div class="kpi-label">Receitas</div><div class="kpi-value positive">{{ receitas | brl }}</div></div>
+  <div class="card"><div class="kpi-label">Despesas</div><div class="kpi-value negative">{{ despesas | brl }}</div></div>
+  <div class="card"><div class="kpi-label">Saldo do mês</div><div class="kpi-value {{ 'positive' if saldo >= 0 else 'negative' }}">{{ saldo | brl }}</div></div>
+</div>
+
+<div class="card section">
+  <h3>Nova transação</h3>
+  <form method="post" action="/transacoes">
+    <div class="form-grid">
+      <div>
+        <label>Tipo</label>
+        <select name="tipo" id="tipo-select" onchange="atualizarCategorias()">
+          <option value="despesa">Despesa</option>
+          <option value="receita">Receita</option>
+        </select>
+      </div>
+      <div>
+        <label>Categoria</label>
+        <select name="categoria" id="categoria-select">
+          {% for c in categorias_despesa %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+      </div>
+      <div><label>Descrição</label><input name="descricao"></div>
+      <div><label>Valor (R$)</label><input name="valor" type="number" step="0.01" required></div>
+      <div><label>Data</label><input name="data" type="date" value="{{ mes_atual }}-01"></div>
+      <div class="checkbox-row" style="align-self:end; padding-bottom:8px;">
+        <input type="checkbox" name="is_fixo" id="is_fixo">
+        <label for="is_fixo" style="margin:0;">Gasto fixo</label>
+      </div>
+    </div>
+    <div style="margin-top:12px;"><button type="submit">Adicionar</button></div>
+  </form>
+</div>
+<script>
+  const categoriasReceita = {{ categorias_receita | tojson }};
+  const categoriasDespesa = {{ categorias_despesa | tojson }};
+  function atualizarCategorias() {
+    const tipo = document.getElementById('tipo-select').value;
+    const sel = document.getElementById('categoria-select');
+    const opts = tipo === 'receita' ? categoriasReceita : categoriasDespesa;
+    sel.innerHTML = opts.map(c => `<option value="${c}">${c}</option>`).join('');
+  }
+</script>
+
+<div class="card">
+  <h3>Lançamentos do mês</h3>
+  <table>
+    <thead><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Descrição</th><th class="num">Valor</th><th></th></tr></thead>
+    <tbody>
+      {% for t in transacoes %}
+      <tr>
+        <td>{{ t.data.strftime("%d/%m") }}</td>
+        <td>{{ "Receita" if t.tipo == "receita" else "Despesa" }}{% if t.is_fixo %} <span class="badge">fixo</span>{% endif %}</td>
+        <td>{{ t.categoria }}</td>
+        <td>{{ t.descricao }}</td>
+        <td class="num {{ 'positive' if t.tipo == 'receita' else 'negative' }}">{{ t.valor | brl }}</td>
+        <td>
+          <form method="post" action="/transacoes/{{ t.id }}/excluir" onsubmit="return confirm('Excluir?');">
+            <button type="submit" class="small danger">excluir</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="muted">Nenhuma transação neste mês.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}

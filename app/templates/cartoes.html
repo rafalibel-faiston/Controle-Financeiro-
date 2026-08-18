@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Cartões — Controle Financeiro{% endblock %}
+{% block content %}
+
+<h2>Cartões de crédito</h2>
+
+<div class="card section">
+  <h3>Novo cartão</h3>
+  <form method="post" action="/cartoes">
+    <div class="form-grid">
+      <div><label>Nome</label><input name="nome" required></div>
+      <div><label>Banco</label><input name="banco"></div>
+      <div><label>Limite (R$)</label><input name="limite" type="number" step="0.01" required></div>
+      <div><label>Dia fechamento</label><input name="dia_fechamento" type="number" min="1" max="31" value="1"></div>
+      <div><label>Dia vencimento</label><input name="dia_vencimento" type="number" min="1" max="31" value="10"></div>
+    </div>
+    <div style="margin-top:12px;"><button type="submit">Adicionar</button></div>
+  </form>
+</div>
+
+{% for item in resumo %}
+<div class="card section">
+  <div class="flex-between">
+    <h3 style="margin:0;">{{ item.cartao.nome }} <span class="muted">{{ item.cartao.banco }}</span></h3>
+    <form method="post" action="/cartoes/{{ item.cartao.id }}/excluir" onsubmit="return confirm('Desativar este cartão?');">
+      <button type="submit" class="small danger">desativar</button>
+    </form>
+  </div>
+  <div class="grid grid-4" style="margin-top:10px;">
+    <div>
+      <div class="kpi-label">Fatura do mês</div>
+      <div class="kpi-value" style="font-size:18px;">{{ item.fatura_mes | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-label">Comprometido (parcelas futuras)</div>
+      <div class="kpi-value" style="font-size:18px;">{{ item.comprometido_total | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-label">Limite</div>
+      <div class="kpi-value" style="font-size:18px;">{{ item.cartao.limite | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-label">Disponível</div>
+      <div class="kpi-value" style="font-size:18px;">{{ item.disponivel | brl }}</div>
+    </div>
+  </div>
+
+  <details style="margin-top:14px;">
+    <summary class="muted" style="cursor:pointer;">registrar compra</summary>
+    <form method="post" action="/cartoes/{{ item.cartao.id }}/compra" class="form-grid" style="margin-top:10px;">
+      <div><label>Descrição</label><input name="descricao" required></div>
+      <div><label>Categoria</label><input name="categoria" value="cartao"></div>
+      <div><label>Valor total (R$)</label><input name="valor_total" type="number" step="0.01" required></div>
+      <div><label>Parcelas</label><input name="parcelas" type="number" min="1" value="1"></div>
+      <div><label>Data da compra</label><input name="data" type="date"></div>
+      <div style="align-self:end;"><button type="submit">Registrar</button></div>
+    </form>
+  </details>
+
+  {% if item.proximas_parcelas %}
+  <table style="margin-top:14px;">
+    <thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th></tr></thead>
+    <tbody>
+    {% for t in item.proximas_parcelas %}
+      <tr><td>{{ t.data.strftime("%d/%m/%Y") }}</td><td>{{ t.descricao }}</td><td class="num">{{ t.valor | brl }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% else %}
+<p class="muted">Nenhum cartão cadastrado.</p>
+{% endfor %}
+
+{% endblock %}

@@ -1,0 +1,91 @@
+import datetime as dt
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.deps import require_login
+from app.models import CartaoCredito, Transacao, User
+
+router = APIRouter(prefix="/transacoes")
+templates = Jinja2Templates(directory="app/templates")
+
+CATEGORIAS_RECEITA = ["salario", "freela", "outro"]
+CATEGORIAS_DESPESA = [
+    "moradia", "alimentacao", "transporte", "saude", "lazer", "assinaturas",
+    "educacao", "cartao", "divida", "outro",
+]
+
+
+def _parse_mes(mes_str: str | None) -> tuple[int, int]:
+    hoje = dt.date.today()
+    if mes_str:
+        try:
+            ano, mes = mes_str.split("-")
+            return int(ano), int(mes)
+        except ValueError:
+            pass
+    return hoje.year, hoje.month
+
+
+@router.get("")
+def listar(request: Request, mes: str | None = None, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    ano, m = _parse_mes(mes)
+    inicio = dt.date(ano, m, 1)
+    ultimo_dia = (dt.date(ano + (m == 12), (m % 12) + 1, 1) - dt.timedelta(days=1))
+    fim = ultimo_dia
+
+    transacoes = (
+        db.query(Transacao)
+        .filter(Transacao.data >= inicio, Transacao.data <= fim)
+        .order_by(Transacao.data.desc())
+        .all()
+    )
+    receitas = sum(t.valor for t in transacoes if t.tipo == "receita")
+    despesas = sum(t.valor for t in transacoes if t.tipo == "despesa")
+    cartoes = db.query(CartaoCredito).filter(CartaoCredito.ativo.is_(True)).all()
+
+    return templates.TemplateResponse(
+        "transacoes.html",
+        {
+            "request": request,
+            "user": user,
+            "transacoes": transacoes,
+            "receitas": receitas,
+            "despesas": despesas,
+            "saldo": receitas - despesas,
+            "mes_atual": f"{ano:04d}-{m:02d}",
+            "categorias_receita": CATEGORIAS_RECEITA,
+            "categorias_despesa": CATEGORIAS_DESPESA,
+            "cartoes": cartoes,
+        },
+    )
+
+
+@router.post("")
+async def criar(request: Request, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    form = await request.form()
+    data_str = form.get("data") or dt.date.today().isoformat()
+    transacao = Transacao(
+        tipo=form.get("tipo", "despesa"),
+        categoria=form.get("categoria", "outro"),
+        descricao=form.get("descricao", "").strip(),
+        valor=float(form.get("valor") or 0),
+        data=dt.date.fromisoformat(data_str),
+        is_fixo=form.get("is_fixo") == "on",
+        cartao_id=int(form["cartao_id"]) if form.get("cartao_id") else None,
+    )
+    db.add(transacao)
+    db.commit()
+    return RedirectResponse(url="/transacoes", status_code=303)
+
+
+@router.post("/{transacao_id}/excluir")
+def excluir(transacao_id: int, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    transacao = db.get(Transacao, transacao_id)
+    if transacao:
+        db.delete(transacao)
+        db.commit()
+    return RedirectResponse(url="/transacoes", status_code=303)

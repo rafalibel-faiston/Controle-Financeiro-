@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Controle Financeiro{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h1>Controle Financeiro</h1>
+      <nav>
+        <a href="/" class="{{ 'active' if request.url.path == '/' }}">Dashboard</a>
+        <a href="/dividas" class="{{ 'active' if request.url.path.startswith('/dividas') }}">Dívidas</a>
+        <a href="/transacoes" class="{{ 'active' if request.url.path.startswith('/transacoes') }}">Transações</a>
+        <a href="/reservas" class="{{ 'active' if request.url.path.startswith('/reservas') }}">Reservas</a>
+        <a href="/metas" class="{{ 'active' if request.url.path.startswith('/metas') }}">Metas</a>
+        <a href="/cartoes" class="{{ 'active' if request.url.path.startswith('/cartoes') }}">Cartões</a>
+      </nav>
+      <div class="logout">
+        <span class="muted">{{ user.username }}</span><br>
+        <a href="/logout">Sair</a>
+      </div>
+    </aside>
+    <main class="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

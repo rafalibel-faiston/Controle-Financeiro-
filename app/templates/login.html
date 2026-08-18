@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar — Controle Financeiro</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="login-wrap">
+    <div class="card login-card">
+      <h1>Controle Financeiro</h1>
+      <p>Dívida + reserva em paralelo.</p>
+      {% if erro %}<div class="error">{{ erro }}</div>{% endif %}
+      <form method="post" action="/login">
+        <div class="form-grid">
+          <div>
+            <label>Usuário</label>
+            <input type="text" name="username" required autofocus>
+          </div>
+          <div>
+            <label>Senha</label>
+            <input type="password" name="password" required>
+          </div>
+        </div>
+        <div style="margin-top:16px;">
+          <button type="submit">Entrar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

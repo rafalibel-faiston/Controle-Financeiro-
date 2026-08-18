@@ -1,0 +1,124 @@
+import datetime as dt
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.deps import require_login
+from app.engine import simular_avalanche, tem_amortizacao_negativa
+from app.models import Divida, PagamentoDivida, User
+
+router = APIRouter(prefix="/dividas")
+templates = Jinja2Templates(directory="app/templates")
+
+TIPOS_DIVIDA = ["rotativo", "parcelado", "emprestimo", "consignado", "financiamento", "outro"]
+
+
+@router.get("")
+def listar(request: Request, excedente: float = 0.0, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    dividas = db.query(Divida).order_by(Divida.ativa.desc(), Divida.taxa_mensal.desc()).all()
+    linhas = [
+        {"divida": d, "amortizacao_negativa": tem_amortizacao_negativa(d.saldo_devedor, d.taxa_mensal, d.parcela_minima)}
+        for d in dividas
+    ]
+
+    simulacao = None
+    if excedente and excedente > 0:
+        ativas = [d for d in dividas if d.ativa and d.saldo_devedor > 0]
+        if ativas:
+            payload = [
+                {"id": d.id, "nome": d.nome, "saldo": d.saldo_devedor, "taxa_mensal": d.taxa_mensal, "parcela_minima": d.parcela_minima}
+                for d in ativas
+            ]
+            simulacao = simular_avalanche(payload, excedente)
+
+    return templates.TemplateResponse(
+        "dividas.html",
+        {
+            "request": request,
+            "user": user,
+            "linhas": linhas,
+            "tipos": TIPOS_DIVIDA,
+            "excedente": excedente,
+            "simulacao": simulacao,
+        },
+    )
+
+
+@router.post("")
+async def criar(request: Request, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    form = await request.form()
+    divida = Divida(
+        nome=form.get("nome", "").strip() or "Dívida sem nome",
+        credor=form.get("credor", "").strip(),
+        saldo_devedor=float(form.get("saldo_devedor") or 0),
+        taxa_mensal=float(form.get("taxa_mensal") or 0) / 100,
+        parcela_minima=float(form.get("parcela_minima") or 0),
+        dia_vencimento=int(form.get("dia_vencimento") or 1),
+        tipo=form.get("tipo", "outro"),
+    )
+    db.add(divida)
+    db.commit()
+    return RedirectResponse(url="/dividas", status_code=303)
+
+
+@router.post("/{divida_id}/editar")
+async def editar(divida_id: int, request: Request, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    divida = db.get(Divida, divida_id)
+    if divida:
+        form = await request.form()
+        divida.nome = form.get("nome", divida.nome).strip()
+        divida.credor = form.get("credor", divida.credor).strip()
+        divida.saldo_devedor = float(form.get("saldo_devedor") or divida.saldo_devedor)
+        divida.taxa_mensal = float(form.get("taxa_mensal") or divida.taxa_mensal * 100) / 100
+        divida.parcela_minima = float(form.get("parcela_minima") or divida.parcela_minima)
+        divida.dia_vencimento = int(form.get("dia_vencimento") or divida.dia_vencimento)
+        divida.tipo = form.get("tipo", divida.tipo)
+        divida.updated_at = dt.datetime.utcnow()
+        db.commit()
+    return RedirectResponse(url="/dividas", status_code=303)
+
+
+@router.post("/{divida_id}/pagamento")
+async def registrar_pagamento(divida_id: int, request: Request, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    divida = db.get(Divida, divida_id)
+    if divida:
+        form = await request.form()
+        valor = float(form.get("valor") or 0)
+        if valor > 0:
+            pagamento = PagamentoDivida(divida_id=divida.id, valor=valor, observacao=form.get("observacao", ""))
+            db.add(pagamento)
+            divida.saldo_devedor = max(divida.saldo_devedor - valor, 0.0)
+            if divida.saldo_devedor <= 0.01:
+                divida.ativa = False
+            db.commit()
+    return RedirectResponse(url="/dividas", status_code=303)
+
+
+@router.post("/{divida_id}/lancar-juros")
+def lancar_juros(divida_id: int, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    divida = db.get(Divida, divida_id)
+    if divida and divida.ativa:
+        divida.saldo_devedor += divida.saldo_devedor * divida.taxa_mensal
+        db.commit()
+    return RedirectResponse(url="/dividas", status_code=303)
+
+
+@router.post("/{divida_id}/reativar")
+def reativar(divida_id: int, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    divida = db.get(Divida, divida_id)
+    if divida:
+        divida.ativa = True
+        db.commit()
+    return RedirectResponse(url="/dividas", status_code=303)
+
+
+@router.post("/{divida_id}/excluir")
+def excluir(divida_id: int, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    divida = db.get(Divida, divida_id)
+    if divida:
+        db.delete(divida)
+        db.commit()
+    return RedirectResponse(url="/dividas", status_code=303)
