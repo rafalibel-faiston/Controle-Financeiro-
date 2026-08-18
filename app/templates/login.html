@@ -3,31 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Entrar — Controle Financeiro</title>
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#100E0A">
+  <title>Entrar — Cofre</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23E0A33E'/><text y='72' x='50' text-anchor='middle' font-size='62' font-family='Georgia,serif' font-weight='700' fill='%2323180A'>C</text></svg>">
+  <script>
+    (function () {
+      try { if (localStorage.getItem("cf-tema") === "claro") document.documentElement.setAttribute("data-tema", "claro"); } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
-  <div class="login-wrap">
-    <div class="card login-card">
-      <h1>Controle Financeiro</h1>
-      <p>Dívida + reserva em paralelo.</p>
-      {% if erro %}<div class="error">{{ erro }}</div>{% endif %}
-      <form method="post" action="/login">
-        <div class="form-grid">
-          <div>
-            <label>Usuário</label>
-            <input type="text" name="username" required autofocus>
-          </div>
-          <div>
-            <label>Senha</label>
-            <input type="password" name="password" required>
-          </div>
-        </div>
-        <div style="margin-top:16px;">
-          <button type="submit">Entrar</button>
-        </div>
-      </form>
+<div class="login-tela">
+  <div class="login-cartao">
+    <div class="login-marca">
+      <span class="marca-selo">C</span>
+      <span class="marca-nome">Cofre<small>controle financeiro</small></span>
     </div>
+
+    <h1 class="login-titulo">Bem-vindo de volta</h1>
+    <p class="login-sub">Dívida e reserva crescendo em paralelo.</p>
+
+    {% if erro %}
+    <div class="erro">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>
+      </svg>
+      {{ erro }}
+    </div>
+    {% endif %}
+
+    <form method="post" action="/login">
+      <div class="login-campos">
+        <div class="campo">
+          <label for="username">Usuário</label>
+          <input id="username" type="text" name="username" required autofocus autocomplete="username">
+        </div>
+        <div class="campo">
+          <label for="password">Senha</label>
+          <input id="password" type="password" name="password" required autocomplete="current-password">
+        </div>
+      </div>
+      <button class="btn btn-primario btn-bloco" type="submit">Entrar</button>
+    </form>
   </div>
+</div>
 </body>
 </html>

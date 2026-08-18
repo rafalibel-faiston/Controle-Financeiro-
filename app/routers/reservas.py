@@ -1,8 +1,11 @@
+import datetime as dt
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app.automation import range_do_mes, rodar_automacoes
 from app.database import get_db
 from app.deps import require_login
 from app.models import MovimentoReserva, OutroAtivo, ReservaConta, User
@@ -13,11 +16,21 @@ templates = Jinja2Templates(directory="app/templates")
 
 @router.get("")
 def listar(request: Request, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    rodar_automacoes(db)
     reservas = db.query(ReservaConta).all()
     outros_ativos = db.query(OutroAtivo).all()
     movimentos_por_reserva = {
         r.id: sorted(r.movimentos, key=lambda m: m.data, reverse=True)[:10] for r in reservas
     }
+
+    inicio, fim = range_do_mes(dt.date.today())
+    aportes_mes = sum(
+        m.valor
+        for r in reservas
+        for m in r.movimentos
+        if m.tipo == "aporte" and inicio <= m.data <= fim
+    )
+
     return templates.TemplateResponse(
         "reservas.html",
         {
@@ -26,6 +39,9 @@ def listar(request: Request, db: Session = Depends(get_db), user: User = Depends
             "reservas": reservas,
             "movimentos_por_reserva": movimentos_por_reserva,
             "outros_ativos": outros_ativos,
+            "total_reservas": sum(r.saldo for r in reservas),
+            "total_ativos": sum(a.valor for a in outros_ativos),
+            "aportes_mes": aportes_mes,
         },
     )
 

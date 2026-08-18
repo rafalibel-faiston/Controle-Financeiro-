@@ -1,75 +1,149 @@
 {% extends "base.html" %}
-{% block title %}Cartões — Controle Financeiro{% endblock %}
-{% block content %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Cartões — Cofre{% endblock %}
+{% block conteudo %}
 
-<h2>Cartões de crédito</h2>
-
-<div class="card section">
-  <h3>Novo cartão</h3>
-  <form method="post" action="/cartoes">
-    <div class="form-grid">
-      <div><label>Nome</label><input name="nome" required></div>
-      <div><label>Banco</label><input name="banco"></div>
-      <div><label>Limite (R$)</label><input name="limite" type="number" step="0.01" required></div>
-      <div><label>Dia fechamento</label><input name="dia_fechamento" type="number" min="1" max="31" value="1"></div>
-      <div><label>Dia vencimento</label><input name="dia_vencimento" type="number" min="1" max="31" value="10"></div>
-    </div>
-    <div style="margin-top:12px;"><button type="submit">Adicionar</button></div>
-  </form>
+<div class="topo">
+  <div>
+    <h1 class="titulo-pagina">Cartões</h1>
+    <p class="subtitulo">
+      Compra parcelada gera todas as parcelas futuras de uma vez, então o comprometido
+      aparece antes de virar surpresa na fatura.
+    </p>
+  </div>
 </div>
 
-{% for item in resumo %}
-<div class="card section">
-  <div class="flex-between">
-    <h3 style="margin:0;">{{ item.cartao.nome }} <span class="muted">{{ item.cartao.banco }}</span></h3>
-    <form method="post" action="/cartoes/{{ item.cartao.id }}/excluir" onsubmit="return confirm('Desativar este cartão?');">
-      <button type="submit" class="small danger">desativar</button>
+{% if resumo %}
+<div class="grade g3 secao">
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Fatura deste mês</span>
+    <span class="kpi-valor neg">{{ total_fatura | brl }}</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Comprometido no futuro</span>
+    <span class="kpi-valor">{{ total_comprometido | brl }}</span>
+    <span class="kpi-nota">parcelas já contratadas</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Limite disponível</span>
+    <span class="kpi-valor pos">{{ total_disponivel | brl }}</span>
+    <span class="kpi-nota">de {{ total_limite | brl }} no total</span>
+  </div>
+</div>
+{% endif %}
+
+<details class="bloco secao anima" {{ 'open' if not resumo }}>
+  <summary>{{ icone('mais') }} Novo cartão {{ icone('seta-baixo', 'chevron') }}</summary>
+  <div class="conteudo">
+    <form method="post" action="/cartoes">
+      <div class="form-grade">
+        <div class="campo"><label>Nome</label><input name="nome" required placeholder="Nubank"></div>
+        <div class="campo"><label>Banco</label><input name="banco"></div>
+        <div class="campo"><label>Limite (R$)</label><input name="limite" type="number" step="0.01" required></div>
+        <div class="campo"><label>Dia do fechamento</label><input name="dia_fechamento" type="number" min="1" max="31" value="20"></div>
+        <div class="campo"><label>Dia do vencimento</label><input name="dia_vencimento" type="number" min="1" max="31" value="27"></div>
+        <button class="btn btn-primario" type="submit">Adicionar</button>
+      </div>
     </form>
   </div>
-  <div class="grid grid-4" style="margin-top:10px;">
+</details>
+
+{% for item in resumo %}
+<div class="cartao secao anima">
+  <div class="entre" style="margin-bottom:16px">
     <div>
-      <div class="kpi-label">Fatura do mês</div>
-      <div class="kpi-value" style="font-size:18px;">{{ item.fatura_mes | brl }}</div>
+      <div class="reserva-nome" style="font-size:17px">{{ item.cartao.nome }}</div>
+      <div class="reserva-meta">
+        {% if item.cartao.banco %}{{ item.cartao.banco }} · {% endif %}
+        fecha dia {{ item.cartao.dia_fechamento }} · vence dia {{ item.cartao.dia_vencimento }}
+      </div>
     </div>
-    <div>
-      <div class="kpi-label">Comprometido (parcelas futuras)</div>
-      <div class="kpi-value" style="font-size:18px;">{{ item.comprometido_total | brl }}</div>
-    </div>
-    <div>
-      <div class="kpi-label">Limite</div>
-      <div class="kpi-value" style="font-size:18px;">{{ item.cartao.limite | brl }}</div>
-    </div>
-    <div>
-      <div class="kpi-label">Disponível</div>
-      <div class="kpi-value" style="font-size:18px;">{{ item.disponivel | brl }}</div>
+    <div class="fileira">
+      {% if item.uso_pct >= 70 %}
+        <span class="etiqueta et-critico">{{ icone('alerta') }} {{ item.uso_pct | round | int }}% do limite</span>
+      {% elif item.uso_pct >= 40 %}
+        <span class="etiqueta et-aviso">{{ item.uso_pct | round | int }}% do limite</span>
+      {% else %}
+        <span class="etiqueta et-ok">{{ item.uso_pct | round | int }}% do limite</span>
+      {% endif %}
+      <form method="post" action="/cartoes/{{ item.cartao.id }}/excluir"
+            data-confirmar="Desativar o cartão {{ item.cartao.nome }}?">
+        <button class="btn btn-perigo btn-sm" type="submit">Desativar</button>
+      </form>
     </div>
   </div>
 
-  <details style="margin-top:14px;">
-    <summary class="muted" style="cursor:pointer;">registrar compra</summary>
-    <form method="post" action="/cartoes/{{ item.cartao.id }}/compra" class="form-grid" style="margin-top:10px;">
-      <div><label>Descrição</label><input name="descricao" required></div>
-      <div><label>Categoria</label><input name="categoria" value="cartao"></div>
-      <div><label>Valor total (R$)</label><input name="valor_total" type="number" step="0.01" required></div>
-      <div><label>Parcelas</label><input name="parcelas" type="number" min="1" value="1"></div>
-      <div><label>Data da compra</label><input name="data" type="date"></div>
-      <div style="align-self:end;"><button type="submit">Registrar</button></div>
-    </form>
+  <div class="grade g4" style="gap:13px; margin-bottom:16px">
+    <div>
+      <div class="kpi-rotulo">Fatura do mês</div>
+      <div class="plano-valor neg">{{ item.fatura_mes | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-rotulo">Comprometido</div>
+      <div class="plano-valor">{{ item.comprometido_total | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-rotulo">Limite</div>
+      <div class="plano-valor">{{ item.cartao.limite | brl }}</div>
+    </div>
+    <div>
+      <div class="kpi-rotulo">Disponível</div>
+      <div class="plano-valor pos">{{ item.disponivel | brl }}</div>
+    </div>
+  </div>
+
+  <div class="trilho" style="height:8px">
+    <div class="trilho-fill {{ 'fill-divida' if item.uso_pct >= 70 else 'fill-ouro' }}"
+         style="width: {{ [item.uso_pct | round | int, 100] | min }}%"></div>
+  </div>
+
+  <details class="bloco" style="margin-top:16px; box-shadow:none">
+    <summary>{{ icone('mais') }} Registrar compra {{ icone('seta-baixo', 'chevron') }}</summary>
+    <div class="conteudo">
+      <form method="post" action="/cartoes/{{ item.cartao.id }}/compra">
+        <div class="form-grade">
+          <div class="campo"><label>Descrição</label><input name="descricao" required placeholder="Notebook"></div>
+          <div class="campo"><label>Categoria</label><input name="categoria" value="cartao"></div>
+          <div class="campo"><label>Valor total (R$)</label><input name="valor_total" type="number" step="0.01" required></div>
+          <div class="campo"><label>Parcelas</label><input name="parcelas" type="number" min="1" max="48" value="1"></div>
+          <div class="campo"><label>Data da compra</label><input name="data" type="date" value="{{ hoje }}"></div>
+          <button class="btn btn-primario" type="submit">Registrar</button>
+        </div>
+      </form>
+      <p class="discreto" style="margin:13px 0 0">
+        Parcelado em 6x gera as 6 parcelas nos próximos 6 meses automaticamente.
+      </p>
+    </div>
   </details>
 
   {% if item.proximas_parcelas %}
-  <table style="margin-top:14px;">
-    <thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th></tr></thead>
-    <tbody>
-    {% for t in item.proximas_parcelas %}
-      <tr><td>{{ t.data.strftime("%d/%m/%Y") }}</td><td>{{ t.descricao }}</td><td class="num">{{ t.valor | brl }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  <div class="tabela-wrap" style="margin-top:16px">
+    <table>
+      <thead><tr><th>Vencimento</th><th>Descrição</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+        {% for t in item.proximas_parcelas %}
+        <tr>
+          <td class="mono discreto">{{ t.data.strftime("%d/%m/%Y") }}</td>
+          <td class="celula-principal">{{ t.descricao }}</td>
+          <td class="num forte">{{ t.valor | brl }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% endif %}
 </div>
 {% else %}
-<p class="muted">Nenhum cartão cadastrado.</p>
+<div class="cartao anima">
+  <div class="vazio">
+    <div class="vazio-icone">{{ icone('cartao') }}</div>
+    <div class="vazio-titulo">Nenhum cartão cadastrado</div>
+    <p class="vazio-texto">
+      Cadastre seus cartões pra acompanhar fatura, limite e o quanto das próximas
+      faturas já está comprometido com parcelas.
+    </p>
+  </div>
+</div>
 {% endfor %}
 
 {% endblock %}

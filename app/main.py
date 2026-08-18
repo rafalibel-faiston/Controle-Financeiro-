@@ -1,4 +1,5 @@
 import json
+import logging
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -8,13 +9,17 @@ from app.config import get_settings
 from app.database import Base, SessionLocal, engine
 from app.deps import RedirectToLogin, redirect_to_login_handler
 from app.models import ReservaConta
-from app.routers import auth, cartoes, dashboard, dividas, metas, reservas, transacoes
+from app.routers import auth, cartoes, dashboard, dividas, metas, recorrencias, reservas, transacoes
+from app.schema_sync import sync_schema
 from app.security import ensure_admin_user
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 settings = get_settings()
 
-app = FastAPI(title="Controle Financeiro")
-app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax")
+app = FastAPI(title="Cofre — Controle Financeiro", docs_url=None, redoc_url=None)
+app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", https_only=False)
 app.add_exception_handler(RedirectToLogin, redirect_to_login_handler)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
@@ -25,48 +30,80 @@ app.include_router(transacoes.router)
 app.include_router(reservas.router)
 app.include_router(metas.router)
 app.include_router(cartoes.router)
+app.include_router(recorrencias.router)
 
 
-def format_brl(value: float | None) -> str:
-    if value is None:
-        value = 0.0
-    negativo = value < 0
-    value = abs(value)
-    inteiro, decimal = f"{value:,.2f}".split(".")
-    inteiro = inteiro.replace(",", ".")
-    texto = f"R$ {inteiro},{decimal}"
-    return f"-{texto}" if negativo else texto
+def format_brl(valor: float | None) -> str:
+    """1234.5 -> 'R$ 1.234,50'. Feito à mão porque locale pt_BR não existe no container."""
+    if valor is None:
+        valor = 0.0
+    inteiro, decimal = f"{abs(valor):,.2f}".split(".")
+    texto = f"R$ {inteiro.replace(',', '.')},{decimal}"
+    return f"-{texto}" if valor < 0 else texto
 
 
-def format_pct(value: float | None) -> str:
-    if value is None:
-        value = 0.0
-    return f"{value * 100:.1f}%"
+def format_pct(valor: float | None) -> str:
+    if valor is None:
+        valor = 0.0
+    return f"{valor * 100:.0f}%"
 
 
-for router_module in (auth, dashboard, dividas, transacoes, reservas, metas, cartoes):
-    router_module.templates.env.filters["brl"] = format_brl
-    router_module.templates.env.filters["pct"] = format_pct
-    router_module.templates.env.filters["tojson"] = lambda v: json.dumps(v, ensure_ascii=False)
+def format_taxa(valor: float | None, casas: int = 2) -> str:
+    """0.045 -> '4,5%'. Vírgula decimal e sem zeros à toa."""
+    if valor is None:
+        valor = 0.0
+    texto = f"{valor * 100:.{casas}f}".rstrip("0").rstrip(".")
+    return f"{texto.replace('.', ',') or '0'}%"
+
+
+def format_num(valor: float | None, casas: int = 2) -> str:
+    """Número com vírgula decimal, sem zeros à toa (pra campos de formulário)."""
+    if valor is None:
+        return ""
+    return f"{valor:.{casas}f}".rstrip("0").rstrip(".") or "0"
+
+
+def to_json(valor) -> str:
+    return json.dumps(valor, ensure_ascii=False)
+
+
+for modulo in (auth, dashboard, dividas, transacoes, reservas, metas, cartoes, recorrencias):
+    modulo.templates.env.filters["brl"] = format_brl
+    modulo.templates.env.filters["pct"] = format_pct
+    modulo.templates.env.filters["taxa"] = format_taxa
+    modulo.templates.env.filters["num"] = format_num
+    modulo.templates.env.filters["tojson"] = to_json
+
 
 RESERVAS_PADRAO = [
-    ("antifogo", "Antifogo (R$ 1.000)"),
-    ("emergencia", "Reserva de emergência"),
-    ("carro", "Meta carro"),
-    ("outro", "Outras reservas"),
+    ("antifogo", "Antifogo", 1000.0),
+    ("emergencia", "Reserva de emergência", 0.0),
+    ("carro", "Meta carro", 0.0),
+    ("outro", "Outras reservas", 0.0),
 ]
+
+
+@app.get("/health", include_in_schema=False)
+def health():
+    """Endpoint de healthcheck pro Railway."""
+    return {"status": "ok"}
 
 
 @app.on_event("startup")
 def on_startup():
     Base.metadata.create_all(bind=engine)
+
+    alteracoes = sync_schema(engine)
+    if alteracoes:
+        logger.info("schema atualizado: %s", ", ".join(alteracoes))
+
     db = SessionLocal()
     try:
         ensure_admin_user(db)
         existentes = {r.tipo for r in db.query(ReservaConta).all()}
-        for tipo, nome in RESERVAS_PADRAO:
+        for tipo, nome, meta in RESERVAS_PADRAO:
             if tipo not in existentes:
-                db.add(ReservaConta(tipo=tipo, nome=nome, saldo=0.0, meta_valor=1000.0 if tipo == "antifogo" else 0.0))
+                db.add(ReservaConta(tipo=tipo, nome=nome, saldo=0.0, meta_valor=meta))
         db.commit()
     finally:
         db.close()

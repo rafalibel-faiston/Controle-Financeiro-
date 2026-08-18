@@ -35,6 +35,9 @@ class Divida(Base):
     dia_vencimento: Mapped[int] = mapped_column(Integer, default=1)
     tipo: Mapped[str] = mapped_column(String(30), default="outro")  # rotativo, parcelado, emprestimo, consignado, outro
     ativa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Competência (dia 1 do mês) até a qual os juros já foram capitalizados.
+    # A automação usa isso pra nunca cobrar o mesmo mês duas vezes.
+    juros_aplicados_ate: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, onupdate=dt.datetime.utcnow)
 
@@ -130,3 +133,44 @@ class OutroAtivo(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     nome: Mapped[str] = mapped_column(String(120))
     valor: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class Recorrencia(Base):
+    """Receita ou despesa que se repete todo mês.
+
+    Cadastra uma vez; a automação lança a transação do mês sozinha, então o
+    salário e as contas fixas não precisam ser digitados de novo toda vez.
+    """
+
+    __tablename__ = "recorrencias"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(10))  # receita, despesa
+    categoria: Mapped[str] = mapped_column(String(60))
+    descricao: Mapped[str] = mapped_column(String(255), default="")
+    valor: Mapped[float] = mapped_column(Float, default=0.0)
+    dia_do_mes: Mapped[int] = mapped_column(Integer, default=1)
+    is_fixo: Mapped[bool] = mapped_column(Boolean, default=True)
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Competência (dia 1) do último mês já lançado.
+    ultimo_lancamento: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
+
+
+class Snapshot(Base):
+    """Foto mensal do patrimônio, gravada automaticamente.
+
+    É o que alimenta o gráfico de evolução — sem isso o sistema só saberia
+    dizer onde você está hoje, nunca se a curva está subindo.
+    """
+
+    __tablename__ = "snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    competencia: Mapped[dt.date] = mapped_column(Date, unique=True, index=True)  # sempre dia 1
+    patrimonio_liquido: Mapped[float] = mapped_column(Float, default=0.0)
+    total_reservas: Mapped[float] = mapped_column(Float, default=0.0)
+    total_dividas: Mapped[float] = mapped_column(Float, default=0.0)
+    custo_divida: Mapped[float] = mapped_column(Float, default=0.0)
+    receitas: Mapped[float] = mapped_column(Float, default=0.0)
+    despesas: Mapped[float] = mapped_column(Float, default=0.0)
+    atualizado_em: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, onupdate=dt.datetime.utcnow)

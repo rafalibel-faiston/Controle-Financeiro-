@@ -5,6 +5,8 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app import charts
+from app.automation import rodar_automacoes
 from app.database import get_db
 from app.deps import require_login
 from app.models import CartaoCredito, Transacao, User
@@ -32,20 +34,26 @@ def _parse_mes(mes_str: str | None) -> tuple[int, int]:
 
 @router.get("")
 def listar(request: Request, mes: str | None = None, db: Session = Depends(get_db), user: User = Depends(require_login)):
+    rodar_automacoes(db)
     ano, m = _parse_mes(mes)
     inicio = dt.date(ano, m, 1)
-    ultimo_dia = (dt.date(ano + (m == 12), (m % 12) + 1, 1) - dt.timedelta(days=1))
-    fim = ultimo_dia
+    fim = dt.date(ano + (m == 12), (m % 12) + 1, 1) - dt.timedelta(days=1)
 
     transacoes = (
         db.query(Transacao)
         .filter(Transacao.data >= inicio, Transacao.data <= fim)
-        .order_by(Transacao.data.desc())
+        .order_by(Transacao.data.desc(), Transacao.id.desc())
         .all()
     )
     receitas = sum(t.valor for t in transacoes if t.tipo == "receita")
     despesas = sum(t.valor for t in transacoes if t.tipo == "despesa")
+    fixos = sum(t.valor for t in transacoes if t.tipo == "despesa" and t.is_fixo)
     cartoes = db.query(CartaoCredito).filter(CartaoCredito.ativo.is_(True)).all()
+
+    por_categoria: dict[str, float] = {}
+    for t in transacoes:
+        if t.tipo == "despesa":
+            por_categoria[t.categoria] = por_categoria.get(t.categoria, 0.0) + t.valor
 
     return templates.TemplateResponse(
         "transacoes.html",
@@ -55,11 +63,16 @@ def listar(request: Request, mes: str | None = None, db: Session = Depends(get_d
             "transacoes": transacoes,
             "receitas": receitas,
             "despesas": despesas,
+            "fixos": fixos,
+            "variaveis": despesas - fixos,
             "saldo": receitas - despesas,
             "mes_atual": f"{ano:04d}-{m:02d}",
+            "primeiro_dia": inicio.isoformat(),
+            "hoje": dt.date.today().isoformat(),
             "categorias_receita": CATEGORIAS_RECEITA,
             "categorias_despesa": CATEGORIAS_DESPESA,
             "cartoes": cartoes,
+            "gr_categorias": charts.barras_categorias(list(por_categoria.items())),
         },
     )
 

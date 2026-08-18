@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Recorrências — Cofre{% endblock %}
+{% block conteudo %}
+
+<div class="topo">
+  <div>
+    <h1 class="titulo-pagina">Recorrências</h1>
+    <p class="subtitulo">
+      Cadastre uma vez o que se repete todo mês — salário, aluguel, plano, assinaturas.
+      O sistema lança sozinho na virada do mês, sem você redigitar nada.
+    </p>
+  </div>
+</div>
+
+<div class="grade g3 secao">
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Entradas fixas</span>
+    <span class="kpi-valor pos">{{ entradas | brl }}</span>
+    <span class="kpi-nota">por mês, automático</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Saídas fixas</span>
+    <span class="kpi-valor neg">{{ saidas | brl }}</span>
+    <span class="kpi-nota">por mês, automático</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Sobra previsível</span>
+    <span class="kpi-valor {{ 'pos' if sobra >= 0 else 'neg' }}">{{ sobra | brl }}</span>
+    <span class="kpi-nota">antes dos gastos variáveis</span>
+  </div>
+</div>
+
+<details class="bloco secao anima" {{ 'open' if not recorrencias }}>
+  <summary>{{ icone('mais') }} Nova recorrência {{ icone('seta-baixo', 'chevron') }}</summary>
+  <div class="conteudo">
+    <form method="post" action="/recorrencias">
+      <div class="form-grade">
+        <div class="campo">
+          <label>Tipo</label>
+          <select name="tipo" data-tipo-transacao
+                  data-cats-receita='{{ categorias_receita | tojson }}'
+                  data-cats-despesa='{{ categorias_despesa | tojson }}'>
+            <option value="despesa">Saída</option>
+            <option value="receita">Entrada</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label>Categoria</label>
+          <select name="categoria" data-categoria-transacao>
+            {% for c in categorias_despesa %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="campo"><label>Descrição</label><input name="descricao" required placeholder="Aluguel"></div>
+        <div class="campo"><label>Valor (R$)</label><input name="valor" type="number" step="0.01" required></div>
+        <div class="campo"><label>Dia do mês</label><input name="dia_do_mes" type="number" min="1" max="31" value="5"></div>
+        <div class="check-linha">
+          <input type="checkbox" name="is_fixo" id="rec_fixo" checked>
+          <label for="rec_fixo">Custo fixo</label>
+        </div>
+        <button class="btn btn-primario" type="submit">Adicionar</button>
+      </div>
+    </form>
+  </div>
+</details>
+
+<div class="cartao anima">
+  <div class="cartao-titulo">Cadastradas</div>
+  {% if recorrencias %}
+  <div class="tabela-wrap">
+    <table>
+      <thead>
+        <tr><th>Descrição</th><th>Categoria</th><th class="num">Valor</th><th class="num">Dia</th>
+            <th>Último lançamento</th><th>Situação</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for r in recorrencias %}
+        <tr class="{{ 'linha-inativa' if not r.ativa }}">
+          <td>
+            <div class="celula-principal">{{ r.descricao }}</div>
+            <div class="celula-sub">{{ 'entrada' if r.tipo == 'receita' else 'saída' }}{% if r.is_fixo %} · fixo{% endif %}</div>
+          </td>
+          <td class="discreto" style="text-transform:capitalize">{{ r.categoria }}</td>
+          <td class="num forte {{ 'pos' if r.tipo == 'receita' else 'neg' }}">{{ r.valor | brl }}</td>
+          <td class="num discreto">dia {{ r.dia_do_mes }}</td>
+          <td class="discreto mono">{{ r.ultimo_lancamento.strftime('%m/%Y') if r.ultimo_lancamento else '—' }}</td>
+          <td>
+            {% if r.ativa %}
+              <span class="etiqueta et-ok">{{ icone('repetir') }} ativa</span>
+            {% else %}
+              <span class="etiqueta et-neutro">pausada</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="fileira" style="gap:5px">
+              <form method="post" action="/recorrencias/{{ r.id }}/alternar">
+                <button class="btn btn-fantasma btn-sm" type="submit">{{ 'Pausar' if r.ativa else 'Retomar' }}</button>
+              </form>
+              <form method="post" action="/recorrencias/{{ r.id }}/excluir"
+                    data-confirmar="Excluir a recorrência {{ r.descricao }}? Os lançamentos já criados continuam.">
+                <button class="btn-icone" type="submit" title="Excluir" style="width:28px;height:28px">{{ icone('lixo') }}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="vazio">
+    <div class="vazio-icone">{{ icone('repetir') }}</div>
+    <div class="vazio-titulo">Nenhuma recorrência</div>
+    <p class="vazio-texto">
+      Cadastre o salário e as contas fixas aqui e você não precisa mais lançar
+      as mesmas linhas todo mês — elas aparecem sozinhas.
+    </p>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

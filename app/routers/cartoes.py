@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app.automation import rodar_automacoes
 from app.database import get_db
 from app.deps import require_login
 from app.models import CartaoCredito, Transacao, User
@@ -17,31 +18,43 @@ templates = Jinja2Templates(directory="app/templates")
 
 @router.get("")
 def listar(request: Request, db: Session = Depends(get_db), user: User = Depends(require_login)):
-    cartoes = db.query(CartaoCredito).order_by(CartaoCredito.ativo.desc(), CartaoCredito.nome).all()
+    rodar_automacoes(db)
+    cartoes = db.query(CartaoCredito).filter(CartaoCredito.ativo.is_(True)).order_by(CartaoCredito.nome).all()
     hoje = dt.date.today()
     inicio_mes = hoje.replace(day=1)
+    fim_mes = inicio_mes + relativedelta(months=1) - dt.timedelta(days=1)
 
     resumo = []
     for c in cartoes:
-        transacoes_futuras = (
+        lancamentos = (
             db.query(Transacao)
             .filter(Transacao.cartao_id == c.id, Transacao.data >= inicio_mes)
             .order_by(Transacao.data)
             .all()
         )
-        fatura_mes = sum(t.valor for t in transacoes_futuras if inicio_mes <= t.data <= (inicio_mes + relativedelta(months=1) - dt.timedelta(days=1)))
-        comprometido_total = sum(t.valor for t in transacoes_futuras)
+        fatura_mes = sum(t.valor for t in lancamentos if inicio_mes <= t.data <= fim_mes)
+        comprometido_total = sum(t.valor for t in lancamentos)
         resumo.append({
             "cartao": c,
             "fatura_mes": fatura_mes,
             "comprometido_total": comprometido_total,
             "disponivel": max(c.limite - comprometido_total, 0.0),
-            "proximas_parcelas": transacoes_futuras[:12],
+            "uso_pct": (comprometido_total / c.limite * 100) if c.limite > 0 else 0.0,
+            "proximas_parcelas": lancamentos[:12],
         })
 
     return templates.TemplateResponse(
         "cartoes.html",
-        {"request": request, "user": user, "resumo": resumo},
+        {
+            "request": request,
+            "user": user,
+            "resumo": resumo,
+            "hoje": hoje.isoformat(),
+            "total_fatura": sum(r["fatura_mes"] for r in resumo),
+            "total_comprometido": sum(r["comprometido_total"] for r in resumo),
+            "total_disponivel": sum(r["disponivel"] for r in resumo),
+            "total_limite": sum(r["cartao"].limite for r in resumo),
+        },
     )
 
 

@@ -1,91 +1,214 @@
 {% extends "base.html" %}
-{% block title %}Dívidas — Controle Financeiro{% endblock %}
-{% block content %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Dívidas — Cofre{% endblock %}
+{% block conteudo %}
 
-<h2>Dívidas</h2>
-
-<div class="card section">
-  <h3>Nova dívida</h3>
-  <form method="post" action="/dividas">
-    <div class="form-grid">
-      <div><label>Nome</label><input name="nome" required></div>
-      <div><label>Credor</label><input name="credor"></div>
-      <div><label>Saldo devedor (R$)</label><input name="saldo_devedor" type="number" step="0.01" required></div>
-      <div><label>Taxa mensal (%)</label><input name="taxa_mensal" type="number" step="0.01" required></div>
-      <div><label>Parcela mínima (R$)</label><input name="parcela_minima" type="number" step="0.01" required></div>
-      <div><label>Dia vencimento</label><input name="dia_vencimento" type="number" min="1" max="31" value="10"></div>
-      <div>
-        <label>Tipo</label>
-        <select name="tipo">
-          {% for t in tipos %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
-        </select>
-      </div>
-    </div>
-    <div style="margin-top:12px;"><button type="submit">Adicionar</button></div>
-  </form>
+<div class="topo">
+  <div>
+    <h1 class="titulo-pagina">Dívidas</h1>
+    <p class="subtitulo">
+      Ordenadas por taxa, da mais cara pra mais barata — é essa a ordem de ataque.
+      Os juros são capitalizados automaticamente todo mês, você não precisa lançar nada.
+    </p>
+  </div>
 </div>
 
-<div class="card section">
-  <h3>Simular quitação (avalanche)</h3>
-  <form method="get" action="/dividas" class="form-grid" style="align-items:end;">
-    <div><label>Excedente mensal pra dívida (R$)</label><input name="excedente" type="number" step="0.01" value="{{ excedente or '' }}"></div>
-    <div><button type="submit">Simular</button></div>
+{% if linhas %}
+<div class="grade g3 secao">
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Saldo total ativo</span>
+    <span class="kpi-valor neg">{{ total_ativo | brl }}</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Juros correndo por mês</span>
+    <span class="kpi-valor neg">{{ juros_totais | brl }}</span>
+    <span class="kpi-nota">sai da sua renda sem abater saldo</span>
+  </div>
+  <div class="kpi anima">
+    <span class="kpi-rotulo">Dívidas ativas</span>
+    <span class="kpi-valor">{{ linhas | selectattr('divida.ativa') | list | length }}</span>
+  </div>
+</div>
+{% endif %}
+
+<!-- ---------- simulador ---------- -->
+<div class="cartao secao anima">
+  <div class="cartao-titulo">Simulador de quitação — método avalanche</div>
+
+  <form method="get" action="/dividas" class="form-grade" style="max-width:520px">
+    <div class="campo">
+      <label for="excedente">Quanto você consegue jogar na dívida por mês</label>
+      <input id="excedente" name="excedente" type="number" step="0.01" min="0"
+             value="{{ excedente | num if excedente else '' }}" placeholder="600,00">
+    </div>
+    <button class="btn btn-primario" type="submit">{{ icone('raio') }} Simular</button>
   </form>
+
   {% if simulacao %}
     {% if simulacao.impossivel %}
-      <p class="negative" style="margin-top:12px;"><strong>Esse valor não é suficiente:</strong> os juros crescem mais rápido do que você consegue pagar. Considere renegociação, portabilidade ou consignado (Fase 2b do método).</p>
+      <div class="insight critico" style="margin-top:18px">
+        <span class="insight-icone">{{ icone('chama') }}</span>
+        <div class="insight-corpo">
+          <div class="insight-titulo">Esse valor não quita a dívida</div>
+          <div class="insight-texto">
+            Os juros crescem mais rápido do que o pagamento consegue abater — o saldo nunca
+            chega a zero. Dívida nessa condição não se paga, se renegocia: parcelamento da
+            fatura, portabilidade pra outro banco ou consignado. Trocar 15% a.m. por 2% a.m.
+            é o maior ganho isolado possível.
+          </div>
+        </div>
+      </div>
     {% else %}
-      <p class="muted" style="margin-top:12px;">Com {{ excedente | brl }}/mês de excedente, ordem avalanche quita tudo em <strong>{{ simulacao.meses }} meses</strong>, custando <strong>{{ simulacao.juros_total | brl }}</strong> de juros totais.</p>
+      <div class="grade g2" style="margin-top:18px; gap:14px">
+        <div class="kpi">
+          <span class="kpi-rotulo">Prazo até zerar</span>
+          <span class="kpi-valor">{{ simulacao.meses }}<span style="font-size:15px; font-family:var(--corpo); color:var(--tinta-3)"> meses</span></span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-rotulo">Juros pagos no total</span>
+          <span class="kpi-valor neg">{{ simulacao.juros_total | brl }}</span>
+        </div>
+      </div>
+      {% if grafico_projecao %}
+        <div style="margin-top:18px">{{ grafico_projecao | safe }}</div>
+      {% endif %}
     {% endif %}
   {% endif %}
 </div>
 
-<div class="card">
-  <h3>Todas as dívidas</h3>
-  <table>
-    <thead>
-      <tr><th>Nome</th><th>Tipo</th><th class="num">Saldo</th><th class="num">Taxa a.m.</th><th class="num">Juros/mês</th><th class="num">Parcela mín.</th><th></th><th></th></tr>
-    </thead>
-    <tbody>
-      {% for l in linhas %}
-      <tr class="divida-row {{ 'inativa' if not l.divida.ativa }}">
-        <td>{{ l.divida.nome }}<br><span class="muted">{{ l.divida.credor }}</span></td>
-        <td>{{ l.divida.tipo }}</td>
-        <td class="num">{{ l.divida.saldo_devedor | brl }}</td>
-        <td class="num">{{ (l.divida.taxa_mensal * 100) | round(2) }}%</td>
-        <td class="num">{{ (l.divida.saldo_devedor * l.divida.taxa_mensal) | brl }}</td>
-        <td class="num">{{ l.divida.parcela_minima | brl }}</td>
-        <td>
-          {% if l.amortizacao_negativa %}<span class="badge danger">amortização negativa</span>{% endif %}
-          {% if not l.divida.ativa %}<span class="badge ok">quitada</span>{% endif %}
-        </td>
-        <td>
-          {% if l.divida.ativa %}
-          <details>
-            <summary class="muted" style="cursor:pointer;">ações</summary>
-            <form method="post" action="/dividas/{{ l.divida.id }}/pagamento" style="margin-top:8px;">
-              <input name="valor" type="number" step="0.01" placeholder="valor pago" required>
-              <button type="submit" class="small" style="margin-top:6px;">Registrar pagamento</button>
-            </form>
-            <form method="post" action="/dividas/{{ l.divida.id }}/lancar-juros" style="margin-top:6px;">
-              <button type="submit" class="small secondary">Lançar juros do mês</button>
-            </form>
-            <form method="post" action="/dividas/{{ l.divida.id }}/excluir" style="margin-top:6px;" onsubmit="return confirm('Excluir esta dívida?');">
-              <button type="submit" class="small danger">Excluir</button>
-            </form>
-          </details>
+<!-- ---------- sensibilidade ---------- -->
+{% if cenarios %}
+<div class="cartao secao anima">
+  <div class="cartao-titulo">O que cada R$ a mais por mês muda</div>
+  <div class="tabela-wrap">
+    <table>
+      <thead>
+        <tr><th>Excedente por mês</th><th class="num">Prazo</th><th class="num">Juros totais</th><th class="num">Economia</th></tr>
+      </thead>
+      <tbody>
+        {% set base_juros = cenarios[0].resultado.juros_total %}
+        {% for c in cenarios %}
+        <tr>
+          <td class="forte">{{ c.excedente | brl }}</td>
+          {% if c.resultado.impossivel %}
+            <td class="num neg" colspan="3">não quita — juros maiores que o pagamento</td>
           {% else %}
-          <form method="post" action="/dividas/{{ l.divida.id }}/reativar">
-            <button type="submit" class="small secondary">Reativar</button>
-          </form>
+            <td class="num">{{ c.resultado.meses }} meses</td>
+            <td class="num">{{ c.resultado.juros_total | brl }}</td>
+            <td class="num {{ 'pos' if base_juros and c.resultado.juros_total < base_juros }}">
+              {% if base_juros and c.resultado.juros_total < base_juros %}
+                −{{ (base_juros - c.resultado.juros_total) | brl }}
+              {% else %}—{% endif %}
+            </td>
           {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="8" class="muted">Nenhuma dívida cadastrada. Faz o Registrato do BC pra achar tudo (registrato.bcb.gov.br).</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="discreto" style="margin:12px 0 0">
+    É o número mais alavancado da sua vida financeira agora — mais do que qualquer escolha de investimento.
+  </p>
+</div>
+{% endif %}
+
+<!-- ---------- nova dívida ---------- -->
+<details class="bloco secao anima" {{ 'open' if not linhas }}>
+  <summary>{{ icone('mais') }} Cadastrar dívida {{ icone('seta-baixo', 'chevron') }}</summary>
+  <div class="conteudo">
+    <form method="post" action="/dividas">
+      <div class="form-grade">
+        <div class="campo"><label>Nome</label><input name="nome" required placeholder="Cartão Nubank"></div>
+        <div class="campo"><label>Credor</label><input name="credor" placeholder="Nubank"></div>
+        <div class="campo"><label>Saldo devedor (R$)</label><input name="saldo_devedor" type="number" step="0.01" required></div>
+        <div class="campo"><label>Taxa mensal (%)</label><input name="taxa_mensal" type="number" step="0.01" required placeholder="14"></div>
+        <div class="campo"><label>Parcela mínima (R$)</label><input name="parcela_minima" type="number" step="0.01" required></div>
+        <div class="campo"><label>Dia do vencimento</label><input name="dia_vencimento" type="number" min="1" max="31" value="10"></div>
+        <div class="campo">
+          <label>Tipo</label>
+          <select name="tipo">{% for t in tipos %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select>
+        </div>
+        <button class="btn btn-primario" type="submit">Adicionar</button>
+      </div>
+    </form>
+    <p class="discreto" style="margin:14px 0 0">
+      A taxa real do cartão está na fatura como "juros do rotativo % a.m.". Em empréstimo, use o
+      <strong>CET</strong>, não a taxa nominal. Pra achar dívidas esquecidas, puxe o relatório
+      gratuito do Registrato no Banco Central.
+    </p>
+  </div>
+</details>
+
+<!-- ---------- lista ---------- -->
+<div class="cartao anima">
+  <div class="cartao-titulo">Todas as dívidas</div>
+  {% if linhas %}
+  <div class="tabela-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Dívida</th><th>Tipo</th><th class="num">Saldo</th><th class="num">Taxa a.m.</th>
+          <th class="num">Juros/mês</th><th class="num">Mínima</th><th>Situação</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in linhas %}
+        <tr class="{{ 'linha-inativa' if not l.divida.ativa }}">
+          <td>
+            <div class="celula-principal">{{ l.divida.nome }}</div>
+            {% if l.divida.credor %}<div class="celula-sub">{{ l.divida.credor }}</div>{% endif %}
+          </td>
+          <td class="discreto">{{ l.divida.tipo }}</td>
+          <td class="num forte">{{ l.divida.saldo_devedor | brl }}</td>
+          <td class="num">{{ l.divida.taxa_mensal | taxa }}</td>
+          <td class="num {{ 'neg' if l.amortizacao_negativa }}">{{ l.juros | brl }}</td>
+          <td class="num">{{ l.divida.parcela_minima | brl }}</td>
+          <td>
+            {% if not l.divida.ativa %}
+              <span class="etiqueta et-ok">{{ icone('check') }} quitada</span>
+            {% elif l.amortizacao_negativa %}
+              <span class="etiqueta et-critico" data-tip="Os juros ({{ l.juros | brl }}) superam a parcela mínima ({{ l.divida.parcela_minima | brl }})">{{ icone('chama') }} cresce sozinha</span>
+            {% else %}
+              <span class="etiqueta et-neutro">em dia</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if l.divida.ativa %}
+            <details class="mini">
+              <summary>ações</summary>
+              <div class="conteudo">
+                <form method="post" action="/dividas/{{ l.divida.id }}/pagamento" class="fileira" style="gap:6px">
+                  <input name="valor" type="number" step="0.01" placeholder="valor pago" required style="width:120px">
+                  <button class="btn btn-fantasma btn-sm" type="submit">Pagar</button>
+                </form>
+                <form method="post" action="/dividas/{{ l.divida.id }}/excluir"
+                      data-confirmar="Excluir {{ l.divida.nome }}? Os pagamentos registrados vão junto.">
+                  <button class="btn btn-perigo btn-sm" type="submit">{{ icone('lixo') }} Excluir</button>
+                </form>
+              </div>
+            </details>
+            {% else %}
+            <form method="post" action="/dividas/{{ l.divida.id }}/reativar">
+              <button class="btn btn-fantasma btn-sm" type="submit">Reativar</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="vazio">
+    <div class="vazio-icone">{{ icone('divida') }}</div>
+    <div class="vazio-titulo">Nenhuma dívida cadastrada</div>
+    <p class="vazio-texto">
+      Comece pelo diagnóstico: liste tudo com saldo, taxa e parcela mínima. Sem isso,
+      qualquer plano é chute. O Registrato do Banco Central lista todas as dívidas
+      no seu nome, inclusive as esquecidas.
+    </p>
+  </div>
+  {% endif %}
 </div>
 
 {% endblock %}

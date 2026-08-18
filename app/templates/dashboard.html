@@ -1,122 +1,294 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — Controle Financeiro{% endblock %}
-{% block content %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Painel — Cofre{% endblock %}
 
-<div class="flex-between section">
-  <h2>Dashboard</h2>
-  <span class="badge">{{ nome_fase }}</span>
+{% set icone_por_nivel = {'critico': 'chama', 'serio': 'alerta', 'aviso': 'alerta', 'info': 'info', 'ok': 'check'} %}
+
+{% block conteudo %}
+
+<div class="topo">
+  <div>
+    <h1 class="titulo-pagina">Painel</h1>
+    <p class="subtitulo">
+      {% if automacoes.meses_juros_aplicados or automacoes.recorrencias_lancadas %}
+        Atualizado agora:
+        {% if automacoes.meses_juros_aplicados %}juros de {{ automacoes.meses_juros_aplicados }} mês(es) capitalizados{% endif %}
+        {%- if automacoes.meses_juros_aplicados and automacoes.recorrencias_lancadas %}, {% endif %}
+        {%- if automacoes.recorrencias_lancadas %}{{ automacoes.recorrencias_lancadas }} lançamento(s) recorrente(s) criado(s){% endif %}.
+      {% else %}
+        Tudo em dia — juros, recorrências e o histórico do mês já foram atualizados sozinhos.
+      {% endif %}
+    </p>
+  </div>
+  <span class="selo-fase"><span class="num">{{ fase }}</span>{{ nome_fase.split('—')[1].strip() }}</span>
 </div>
 
-<div class="grid grid-4 section">
-  <div class="card">
-    <div class="kpi-label">Patrimônio líquido</div>
-    <div class="kpi-value {{ 'positive' if kpis.patrimonio_liquido >= 0 else 'negative' }}">{{ kpis.patrimonio_liquido | brl }}</div>
-    <div class="kpi-sub">reservas + ativos − dívidas</div>
-  </div>
-  <div class="card">
-    <div class="kpi-label">Taxa de poupança</div>
-    <div class="kpi-value {{ 'positive' if kpis.taxa_poupanca >= 0.20 else ('warning' if kpis.taxa_poupanca >= 0 else 'negative') }}">{{ kpis.taxa_poupanca | pct }}</div>
-    <div class="kpi-sub">meta: 20%+ (Fase 2), 30%+ depois</div>
-  </div>
-  <div class="card">
-    <div class="kpi-label">Custo da dívida / mês</div>
-    <div class="kpi-value {{ 'negative' if kpis.custo_divida_mensal > 0 else 'positive' }}">{{ kpis.custo_divida_mensal | brl }}</div>
-    <div class="kpi-sub">juros que você paga por mês</div>
-  </div>
-  <div class="card">
-    <div class="kpi-label">Meses de pista</div>
-    <div class="kpi-value">{{ "%.1f" | format(kpis.meses_pista) }}</div>
-    <div class="kpi-sub">reserva ÷ custo fixo mensal</div>
-  </div>
-</div>
-
-<div class="grid grid-2 section">
-  <div class="card">
-    <h3>Alocação sugerida do excedente deste mês</h3>
-    <p class="muted">Excedente (receitas − despesas do mês): <strong>{{ excedente | brl }}</strong></p>
-    <div class="flex-between">
-      <span>Dívida ({{ (alocacao.pct_divida * 100) | round | int }}%)</span>
-      <strong>{{ alocacao.divida | brl }}</strong>
+<!-- ============ herói + plano do mês ============ -->
+<div class="grade g-hero secao">
+  <div class="hero anima">
+    <div class="hero-rotulo">Patrimônio líquido</div>
+    <div class="hero-valor {{ 'pos' if kpis.patrimonio_liquido >= 0 else 'neg' }}">{{ kpis.patrimonio_liquido | brl }}</div>
+    <div class="hero-nota">
+      {% if delta_patrimonio is not none %}
+        <span class="delta {{ 'sobe' if delta_patrimonio >= 0 else 'desce' }}">
+          {{ icone('sobe' if delta_patrimonio >= 0 else 'desce') }}
+          {{ delta_patrimonio | abs | brl }}
+        </span>
+        <span>desde o mês passado</span>
+      {% else %}
+        <span>Este é o único número que precisa subir. É o placar do jogo.</span>
+      {% endif %}
     </div>
-    <div class="progress-track"><div class="progress-fill" style="width: {{ (alocacao.pct_divida * 100) | round | int }}%;"></div></div>
-    <div class="flex-between" style="margin-top:12px;">
-      <span>Reserva ({{ (alocacao.pct_reserva * 100) | round | int }}%)</span>
-      <strong>{{ alocacao.reserva | brl }}</strong>
-    </div>
-    <div class="progress-track"><div class="progress-fill green" style="width: {{ (alocacao.pct_reserva * 100) | round | int }}%;"></div></div>
+    <div style="margin-top:18px">{{ gr_patrimonio | safe }}</div>
+  </div>
 
-    {% if simulacao %}
-      <div style="margin-top:16px;">
-        {% if simulacao.impossivel %}
-          <p class="negative"><strong>Atenção:</strong> com esse excedente, os juros crescem mais rápido que sua capacidade de pagar. Considere renegociação/portabilidade (veja a Fase 2b do método).</p>
-        {% else %}
-          <p class="muted">Simulação avalanche com esse excedente: quita em <strong>{{ simulacao.meses }} meses</strong>, pagando <strong>{{ simulacao.juros_total | brl }}</strong> de juros.</p>
-        {% endif %}
+  <div class="cartao anima">
+    <div class="cartao-titulo">
+      Plano do mês
+      <span class="etiqueta et-ouro">{{ icone('raio') }} automático</span>
+    </div>
+
+    {% if excedente > 0 %}
+      <p class="discreto" style="margin:-4px 0 15px">
+        Sobraram <strong class="mono" style="color:var(--tinta)">{{ excedente | brl }}</strong> depois das contas.
+        Na Fase {{ fase }}, o método divide assim:
+      </p>
+
+      <div class="plano-split">
+        <div class="plano-linha">
+          <div class="plano-cabeca">
+            <span class="plano-nome">Abater dívida <span class="plano-pct">{{ (plano.pct_divida * 100) | round | int }}%</span></span>
+            <span class="plano-valor">{{ plano.valor_divida | brl }}</span>
+          </div>
+          <div class="trilho"><div class="trilho-fill fill-divida" style="width: {{ (plano.pct_divida * 100) | round | int }}%"></div></div>
+          <div class="plano-alvo">
+            {% if plano.divida_alvo %}→ {{ plano.divida_alvo.nome }} ({{ plano.divida_alvo.taxa_mensal | taxa }} a.m., a mais cara){% else %}→ sem dívida ativa{% endif %}
+          </div>
+        </div>
+
+        <div class="plano-linha">
+          <div class="plano-cabeca">
+            <span class="plano-nome">Guardar <span class="plano-pct">{{ (plano.pct_reserva * 100) | round | int }}%</span></span>
+            <span class="plano-valor">{{ plano.valor_reserva | brl }}</span>
+          </div>
+          <div class="trilho"><div class="trilho-fill fill-reserva" style="width: {{ (plano.pct_reserva * 100) | round | int }}%"></div></div>
+          <div class="plano-alvo">
+            {% if plano.reserva_alvo %}→ {{ plano.reserva_alvo.nome }}{% else %}→ nenhuma reserva cadastrada{% endif %}
+          </div>
+        </div>
+      </div>
+
+      {% if plano.transbordou %}
+        <p class="discreto" style="margin:12px 0 0; font-size:12.5px">
+          O alvo da reserva desta fase já foi atingido com menos que os
+          {{ (plano.pct_reserva * 100) | round | int }}% — o que sobrou foi redirecionado pra dívida mais cara.
+        </p>
+      {% endif %}
+
+      {% if plano.executavel %}
+      <form method="post" action="/plano/aplicar" style="margin-top:17px"
+            data-confirmar="Aplicar o plano do mês? Isso registra o pagamento na dívida e o aporte na reserva.">
+        <button class="btn btn-primario btn-bloco" type="submit">{{ icone('raio') }} Aplicar plano do mês</button>
+      </form>
+      <p class="discreto" style="margin:9px 0 0; font-size:12px; text-align:center">
+        Registra o pagamento e o aporte de uma vez só.
+      </p>
+      {% endif %}
+
+      {% if simulacao and not simulacao.impossivel %}
+        <p class="discreto" style="margin:15px 0 0; padding-top:14px; border-top:1px solid var(--linha)">
+          Mantendo esse ritmo, a dívida zera em <strong style="color:var(--tinta)">{{ simulacao.meses }} meses</strong>,
+          com {{ simulacao.juros_total | brl }} de juros no total.
+        </p>
+      {% elif simulacao and simulacao.impossivel %}
+        <p class="discreto" style="margin:15px 0 0; padding-top:14px; border-top:1px solid var(--linha); color:var(--critico)">
+          Nesse ritmo a dívida não zera — os juros crescem mais rápido que o pagamento. É caso de renegociar.
+        </p>
+      {% endif %}
+
+    {% else %}
+      <div class="vazio" style="padding:26px 6px">
+        <div class="vazio-titulo">Sem excedente este mês</div>
+        <p class="vazio-texto">
+          Lance suas receitas e despesas pra o sistema calcular quanto sobra e dividir
+          entre dívida e reserva automaticamente.
+        </p>
+        <a class="btn btn-fantasma btn-sm" href="/transacoes" style="margin-top:13px">{{ icone('mais') }} Lançar</a>
       </div>
     {% endif %}
   </div>
+</div>
 
-  <div class="card">
-    <h3>Reservas</h3>
-    {% for r in reservas %}
-      <div style="margin-bottom:14px;">
-        <div class="flex-between">
-          <span>{{ r.nome }}</span>
-          <strong>{{ r.saldo | brl }}{% if r.meta_valor > 0 %} <span class="muted">/ {{ r.meta_valor | brl }}</span>{% endif %}</strong>
-        </div>
-        {% if r.meta_valor > 0 %}
-          <div class="progress-track"><div class="progress-fill green" style="width: {{ [(r.saldo / r.meta_valor * 100) | round | int, 100] | min }}%;"></div></div>
-        {% endif %}
-      </div>
-    {% else %}
-      <p class="muted">Nenhuma reserva cadastrada ainda.</p>
-    {% endfor %}
-    <a href="/reservas" class="muted">gerenciar reservas →</a>
+<!-- ============ os 4 números ============ -->
+<div class="grade g4 secao">
+  <div class="kpi anima">
+    <div class="kpi-topo">
+      <span class="kpi-rotulo">Taxa de poupança</span>
+    </div>
+    <span class="kpi-valor {{ 'pos' if kpis.taxa_poupanca >= 0.20 else ('aviso-cor' if kpis.taxa_poupanca >= 0 else 'neg') }}">{{ kpis.taxa_poupanca | pct }}</span>
+    <span class="kpi-nota">meta {{ '20%' if fase <= 2 else '30%' }} · sobra {{ excedente | brl }}</span>
+  </div>
+
+  <div class="kpi anima">
+    <div class="kpi-topo">
+      <span class="kpi-rotulo">Custo da dívida</span>
+    </div>
+    <span class="kpi-valor {{ 'neg' if kpis.custo_divida_mensal > 0 else 'pos' }}">{{ kpis.custo_divida_mensal | brl }}</span>
+    <span class="kpi-nota">de juros por mês · precisa cair até zerar</span>
+    {{ spark_divida | safe }}
+  </div>
+
+  <div class="kpi anima">
+    <div class="kpi-topo">
+      <span class="kpi-rotulo">Meses de pista</span>
+    </div>
+    <span class="kpi-valor">{{ "%.1f"|format(kpis.meses_pista) }}<span style="font-size:15px; color:var(--tinta-3); font-family:var(--corpo)"> / {{ meses_alvo_emergencia }}</span></span>
+    <span class="kpi-nota">reserva ÷ custo fixo de {{ kpis.custo_fixo_mensal | brl }}</span>
+    <div class="trilho"><div class="trilho-fill fill-ouro" style="width: {{ [ (kpis.meses_pista / meses_alvo_emergencia * 100) | round | int, 100 ] | min if meses_alvo_emergencia else 0 }}%"></div></div>
+  </div>
+
+  <div class="kpi anima">
+    <div class="kpi-topo">
+      <span class="kpi-rotulo">Total guardado</span>
+    </div>
+    <span class="kpi-valor">{{ kpis.reserva_total | brl }}</span>
+    <span class="kpi-nota">contra {{ kpis.saldo_dividas_total | brl }} de dívida</span>
+    {{ spark_reserva | safe }}
   </div>
 </div>
 
-{% if dividas_alerta %}
-<div class="section card">
-  <h3>Dívidas ativas (ordem de ataque — maior taxa primeiro)</h3>
-  <table>
-    <thead>
-      <tr><th>Dívida</th><th class="num">Saldo</th><th class="num">Taxa a.m.</th><th class="num">Juros do mês</th><th class="num">Parcela mínima</th><th></th></tr>
-    </thead>
-    <tbody>
-      {% for l in dividas_alerta %}
-      <tr>
-        <td>{{ l.divida.nome }}</td>
-        <td class="num">{{ l.divida.saldo_devedor | brl }}</td>
-        <td class="num">{{ (l.divida.taxa_mensal * 100) | round(2) }}%</td>
-        <td class="num">{{ (l.divida.saldo_devedor * l.divida.taxa_mensal) | brl }}</td>
-        <td class="num">{{ l.divida.parcela_minima | brl }}</td>
-        <td>{% if l.amortizacao_negativa %}<span class="badge danger">amortização negativa</span>{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  <a href="/dividas" class="muted">gerenciar dívidas →</a>
+<!-- ============ insights ============ -->
+<div class="secao">
+  <div class="cartao-titulo" style="padding:0 2px">O que merece atenção</div>
+  <div class="insights">
+    {% for i in insights %}
+    <div class="insight {{ i.nivel }} anima">
+      <span class="insight-icone">{{ icone(icone_por_nivel.get(i.nivel, 'info')) }}</span>
+      <div class="insight-corpo">
+        <div class="insight-titulo">{{ i.titulo }}</div>
+        <div class="insight-texto">{{ i.texto }}</div>
+        {% if i.acao %}
+          <a class="btn btn-fantasma btn-sm insight-acao" href="{{ i.acao }}">{{ i.acao_label }} {{ icone('seta-dir') }}</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ============ fluxo do mês ============ -->
+<div class="grade g2 secao">
+  <div class="cartao anima">
+    <div class="cartao-titulo">Entradas e saídas</div>
+    {{ gr_fluxo | safe }}
+    <div class="legenda">
+      <span class="legenda-item"><span class="legenda-marca" style="background:var(--series-1)"></span>Receitas</span>
+      <span class="legenda-item"><span class="legenda-marca" style="background:var(--series-2)"></span>Despesas</span>
+    </div>
+  </div>
+
+  <div class="cartao anima">
+    <div class="cartao-titulo">
+      Gastos por categoria
+      <span class="discreto" style="font-size:11px; text-transform:none; letter-spacing:0">este mês</span>
+    </div>
+    {{ gr_categorias | safe }}
+  </div>
+</div>
+
+<!-- ============ dívidas ============ -->
+{% if linhas_divida %}
+<div class="cartao secao anima">
+  <div class="cartao-titulo">
+    Ordem de ataque — maior taxa primeiro
+    <a class="link-mais" href="/dividas">gerenciar {{ icone('seta-dir') }}</a>
+  </div>
+  <div class="tabela-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Dívida</th><th class="num">Saldo</th><th class="num">Taxa a.m.</th>
+          <th class="num">Juros/mês</th><th class="num">Mínima</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in linhas_divida %}
+        <tr>
+          <td>
+            <div class="celula-principal">{{ l.divida.nome }}</div>
+            {% if l.divida.credor %}<div class="celula-sub">{{ l.divida.credor }}</div>{% endif %}
+          </td>
+          <td class="num forte">{{ l.divida.saldo_devedor | brl }}</td>
+          <td class="num">{{ l.divida.taxa_mensal | taxa }}</td>
+          <td class="num {{ 'neg' if l.alerta }}">{{ l.juros | brl }}</td>
+          <td class="num">{{ l.divida.parcela_minima | brl }}</td>
+          <td>{% if l.alerta %}<span class="etiqueta et-critico">{{ icone('chama') }} cresce sozinha</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if gr_projecao %}
+  <details class="mini" style="margin-top:16px">
+    <summary>ver curva de quitação projetada</summary>
+    <div class="conteudo">{{ gr_projecao | safe }}</div>
+  </details>
+  {% endif %}
 </div>
 {% endif %}
 
-{% if metas %}
-<div class="section card">
-  <h3>Metas em andamento</h3>
-  <table>
-    <thead><tr><th>Meta</th><th class="num">Alvo</th><th class="num">Progresso</th><th>Prazo</th></tr></thead>
-    <tbody>
-    {% for m in metas %}
-      <tr>
-        <td>{{ m.nome }}</td>
-        <td class="num">{{ m.valor_alvo | brl }}</td>
-        <td class="num">{% if m.reserva_vinculada %}{{ [(m.reserva_vinculada.saldo / m.valor_alvo * 100) | round | int, 100] | min if m.valor_alvo > 0 else 0 }}%{% else %}—{% endif %}</td>
-        <td>{{ m.data_alvo.strftime("%m/%Y") if m.data_alvo else "—" }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  <a href="/metas" class="muted">gerenciar metas →</a>
+<!-- ============ reservas e metas ============ -->
+<div class="grade g2">
+  <div class="cartao anima">
+    <div class="cartao-titulo">
+      Reservas
+      <a class="link-mais" href="/reservas">gerenciar {{ icone('seta-dir') }}</a>
+    </div>
+    <div class="pilha" style="gap:14px">
+      {% for r in reservas %}
+        {% if r.saldo > 0 or r.meta_valor > 0 %}
+        <div>
+          <div class="entre" style="margin-bottom:6px">
+            <span style="font-size:13.5px">{{ r.nome }}</span>
+            <span class="mono" style="font-weight:600">{{ r.saldo | brl }}{% if r.meta_valor > 0 %}<span class="discreto"> / {{ r.meta_valor | brl }}</span>{% endif %}</span>
+          </div>
+          {% if r.meta_valor > 0 %}
+          <div class="trilho"><div class="trilho-fill fill-reserva" style="width: {{ [ (r.saldo / r.meta_valor * 100) | round | int, 100 ] | min }}%"></div></div>
+          {% endif %}
+        </div>
+        {% endif %}
+      {% endfor %}
+      {% if reservas | selectattr('saldo', 'gt', 0) | list | length == 0 %}
+        <p class="discreto">Nenhum aporte ainda. O primeiro alvo é o antifogo de R$ 1.000.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="cartao anima">
+    <div class="cartao-titulo">
+      Metas
+      <a class="link-mais" href="/metas">gerenciar {{ icone('seta-dir') }}</a>
+    </div>
+    {% if metas %}
+      <div class="pilha" style="gap:14px">
+        {% for m in metas %}
+        {% set progresso = (m.reserva_vinculada.saldo / m.valor_alvo * 100) if (m.reserva_vinculada and m.valor_alvo > 0) else 0 %}
+        <div>
+          <div class="entre" style="margin-bottom:6px">
+            <span style="font-size:13.5px">{{ m.nome }}
+              {% if m.data_alvo %}<span class="discreto">· {{ m.data_alvo.strftime('%m/%Y') }}</span>{% endif %}
+            </span>
+            <span class="mono" style="font-weight:600">{{ m.valor_alvo | brl }}</span>
+          </div>
+          <div class="trilho"><div class="trilho-fill fill-ouro" style="width: {{ [ progresso | round | int, 100 ] | min }}%"></div></div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="discreto">Nenhuma meta aberta.</p>
+    {% endif %}
+  </div>
 </div>
-{% endif %}
 
 {% endblock %}
